@@ -1,0 +1,110 @@
+#!/bin/sh
+# Copyright (c) 2026-present Eclipse ThreadX contributors
+# SPDX-License-Identifier: MIT
+#
+# Portions of this file were generated with AI assistance.
+#
+# Build the Thread-Metric images of one ThreadX configuration: eight, or for
+# TXM one that holds the eight tests as modules.
+set -eu
+
+usage()
+{
+    cat <<EOF
+usage: $0 --config TX|TX100|TXnc|TXM --out <dir>
+          (--wiring <wiring.tsv> | --unwired | --virt) [--jobs <n>]
+
+  --wiring   the GPIO loopback chosen in task C, for the board
+  --unwired  board images to check compiling and linking; not to be measured
+  --virt     QEMU virt images; they show correctness, never timing
+
+TM_ROOT is the Thread-Metric tree (default: beside the ThreadX tree).
+Exit status: 0 built and free of M-mode CSRs, 1 an image has one, 2 otherwise.
+EOF
+}
+die() { echo "build: $*" >&2; exit 2; }
+
+config= out= wiring= kind= jobs=4
+while [ $# -gt 0 ]; do
+    case $1 in
+    --config | --out | --wiring | --jobs)
+        [ $# -ge 2 ] || die "$1 needs a value"
+        case $1 in
+        --config) config=$2 ;; --out) out=$2 ;; --jobs) jobs=$2 ;;
+        --wiring) wiring=$2; kind=${kind}wired ;;
+        esac
+        shift 2 ;;
+    --unwired | --virt) kind=$kind${1#--}; shift ;;
+    -h | --help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+    esac
+done
+case $config in TX | TX100 | TXnc | TXM) ;; *) die "unknown configuration '$config'" ;; esac
+[ -n "$out" ] || die "--out is missing"
+case $kind in wired | unwired | virt) ;; *) die "give one of --wiring, --unwired, --virt" ;; esac
+
+root=$(cd "$(dirname "$0")/../../../../.." && pwd)
+tm=${TM_ROOT:-$root/../thread-metric-benchmark}
+[ -f "$tm/include/tm_api.h" ] || die "TM_ROOT=$tm is not a Thread-Metric tree"
+tm=$(cd "$tm" && pwd)
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+
+set -- CFG="$config" THREADX_ROOT="$root"
+target=c906
+case $kind in
+virt) set -- "$@" BOARD=virt; target=c906-virt ;;
+unwired) set -- "$@" UNWIRED=1 ;;
+wired)
+    [ -f "$wiring" ] || die "no $wiring"
+    # The columns are those that rtmux/scripts/milkv-duo/check-wiring.py checks.
+    awk -F '\t' '
+        /^#/ || /^$/ { next }
+        !n { for (i = 1; i <= NF; i++) c[$i] = i; n = 1; next }
+        { d = $c["direction"]; seen[d]++; bit[d] = $c["bit"]; base[d] = $c["base"]; irq[d] = $c["plic_irq"] }
+        END {
+            if (seen["out"] != 1 || seen["in"] != 1 || base["in"] != base["out"] ||
+                bit["in"] !~ /^[0-9]+$/ || bit["out"] !~ /^[0-9]+$/ || bit["in"] == bit["out"] ||
+                base["in"] !~ /^0x[0-9a-fA-F]+$/ || irq["in"] !~ /^(0x)?[0-9a-fA-F]+$/) exit 1
+            print "#define GPIO_BASE    " base["in"] "UL"
+            print "#define GPIO_IRQ     " irq["in"]
+            print "#define GPIO_OUT_BIT " bit["out"]
+            print "#define GPIO_IN_BIT  " bit["in"]
+        }' "$wiring" >"$out/wiring.h" || die "$wiring lacks a usable out and in row"
+    set -- "$@" WIRING_H="$out/wiring.h" ;;
+esac
+
+if [ "$config" = TXM ]; then
+    make -C "$tm" THREADX_ROOT="$root" threadx_module_c906_defconfig >/dev/null || die "defconfig failed"
+    make -C "$tm" -j"$jobs" all "$@" || die "$config: the modules failed to build"
+    b=$tm/build/$target/$config
+    id=$(git -C "$root" describe --always --dirty --abbrev=12 --exclude='*')-$(git -C "$tm" describe \
+        --always --dirty --abbrev=12 --exclude='*' 2>/dev/null || echo unknown)
+    make -C "$root/ports_module/risc-v64/gnu/example_build/milkv-duo256m" -j"$jobs" tm \
+        BUILD="$b/resident" TM_MODULES="$b" TX_BUILD_ID="$id" "$@" || die "$config: the resident failed to build"
+    python3 "$root/scripts/check-c906-csr.py" --elf "$b/resident/tm-all.elf" --out "$out/tm-all.csr.tsv" || exit
+    cp "$b/resident/tm-all.elf" "$b/resident/tm-all.elf.map" "$out/"
+    cp "$b/resident/tm-all.bin" "$out/kernel.bin"
+    for elf in "$b"/tm_*.map; do
+        elf=${elf%.map}
+        cp "$elf" "$out/$(basename "$elf").elf"
+        cp "$elf.map" "$out/"
+    done
+    cp "$b/.cflags_stamp" "$out/config"
+    exit 0
+fi
+
+make -C "$tm" THREADX_ROOT="$root" threadx_c906_defconfig >/dev/null || die "defconfig failed"
+make -C "$tm" -j"$jobs" all "$@" || die "$config: build failed"
+b=$tm/build/$target/$config
+status=0
+for elf in "$b"/tm_*.map; do
+    elf=${elf%.map}
+    python3 "$root/scripts/check-c906-csr.py" --elf "$elf" \
+        --out "$out/$(basename "$elf").csr.tsv" || status=$?
+    cp "$elf" "$out/$(basename "$elf").elf"
+    cp "$elf.map" "$out/"
+done
+cp "$b"/tm_*.bin "$out/"
+cp "$b/.cflags_stamp" "$out/config"
+exit $status

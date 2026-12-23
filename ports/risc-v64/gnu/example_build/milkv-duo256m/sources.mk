@@ -1,0 +1,19 @@
+# The ThreadX kernel, S-mode RISC-V port and Duo 256M board files, for the
+# builds that include this. Needs THREADX_ROOT.
+TX_PORT_DIR  := $(THREADX_ROOT)/ports/risc-v64/gnu
+TX_BOARD_DIR := $(TX_PORT_DIR)/example_build/milkv-duo256m
+
+TX_INC  := -I$(TX_BOARD_DIR)/libc -I$(TX_BOARD_DIR) \
+           -I$(THREADX_ROOT)/common/inc -I$(TX_PORT_DIR)/inc
+# The board has its own tx_initialize_low_level.S.
+TX_SRCS := $(wildcard $(THREADX_ROOT)/common/src/*.c) \
+           $(filter-out %/tx_initialize_low_level.S,$(wildcard $(TX_PORT_DIR)/src/*.S))
+TX_BOARD_SRCS := $(wildcard $(TX_BOARD_DIR)/*.c $(TX_BOARD_DIR)/*.S)
+TX_HDRS := $(wildcard $(TX_BOARD_DIR)/*.h $(TX_BOARD_DIR)/libc/*.h \
+           $(THREADX_ROOT)/common/inc/*.h $(TX_PORT_DIR)/inc/*.h)
+
+# The flags of RTMux's user programs (rtmux/mk/toolchain.mk ARCH_FLAGS).
+TX_ARCH_FLAGS := -march=rv64g -mabi=lp64d -mcmodel=medany -mno-relax -mno-strict-align
+TX_CFLAGS     := $(TX_ARCH_FLAGS) -ffreestanding -fno-common -DTX_RISCV_SMODE
+TX_LDFLAGS    := $(TX_ARCH_FLAGS) -nostdlib -static -Wl,--no-relax -Wl,--build-id=none \
+                 -T $(TX_BOARD_DIR)/link.ld
