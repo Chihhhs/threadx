@@ -1,0 +1,115 @@
+# Copyright (c) 2026-present Eclipse ThreadX contributors
+# SPDX-License-Identifier: MIT
+#
+# Portions of this file were generated with AI assistance.
+#
+# The module manager's resident for the Milk-V Duo 256M, or for QEMU virt with
+# BOARD=virt.
+#   make tests                  txm-tests: modes txm-context and txm-protection
+#   make tm TM_MODULES=<dir>    tm-all: the Thread-Metric modules of
+#                               thread-metric-benchmark built with CFG=TXM
+#   BUILD      where to build
+#   WIRING_H   the pins of the GPIO loopback; UNWIRED=1 only checks the build
+CROSS_COMPILE ?= riscv64-elf-
+BUILD ?= build
+BOARD ?= milkv
+THREADX_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../../../../..)
+include $(THREADX_ROOT)/ports_module/risc-v64/gnu/sources.mk
+
+.DEFAULT_GOAL := tests
+.DELETE_ON_ERROR:
+.SECONDARY:
+.PHONY: tests tm clean
+
+CC      := $(CROSS_COMPILE)gcc
+OBJCOPY := $(CROSS_COMPILE)objcopy
+D       := $(TXM_BOARD_DIR)
+TX_BUILD_ID ?= $(shell git -C $(THREADX_ROOT) describe --always --dirty --abbrev=12 --exclude='*')
+
+COMMON := -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -O2 $(TXM_CFLAGS) \
+          -DTX_TIMER_TICKS_PER_SECOND=1000 -I$(D)
+ifeq ($(BOARD),virt)
+  COMMON += -DTX_BOARD_VIRT
+else
+  COMMON += -DTXM_MODULE_THEAD_MAE
+  ifeq ($(UNWIRED),1)
+    COMMON += -DTX_UNWIRED
+  else ifneq ($(WIRING_H),)
+    COMMON += -I$(dir $(WIRING_H))
+  endif
+endif
+RESIDENT := $(COMMON) -DTX_MODE=\"any\" -DTX_CONFIG_NAME=\"TXM\" -DTX_BUILD_ID=\"$(TX_BUILD_ID)\" \
+            -DTX_DEVICE_ALIAS=0x2000000000UL $(TXM_INC)
+MODULE   := $(COMMON) -DTXM_MODULE= $(TXM_INC)
+RESIDENT_LD := $(filter-out -T $(TX_BOARD_DIR)/link.ld,$(TX_LDFLAGS)) -Wl,-z,noexecstack -T $(D)/resident.ld
+
+# Rebuild when the flags change.
+STAMP := $(BUILD)/.flags
+$(shell mkdir -p $(BUILD)/r $(BUILD)/t $(BUILD)/m; \
+    echo '$(CC) $(RESIDENT)' | cmp -s - $(STAMP) || echo '$(CC) $(RESIDENT)' >$(STAMP))
+
+DEPS := $(STAMP) $(TXM_HDRS) $(WIRING_H) $(wildcard $(D)/*.h $(D)/tests/*.h $(D)/*.ld) \
+        $(TXM_PORT_DIR)/sources.mk $(D)/Makefile
+
+# 1: object directory, 2: flags, 3: source
+define object
+$(BUILD)/$(1)/$(basename $(notdir $(3))).o: $(3) $(DEPS)
+	$$(CC) $(2) -c -o $$@ $$<
+endef
+objects = $(patsubst %,$(BUILD)/$(1)/%.o,$(basename $(notdir $(2))))
+
+R_SRCS := $(TXM_KERNEL_SRCS) $(TXM_BOARD_SRCS)
+$(foreach s,$(R_SRCS),$(eval $(call object,r,$(RESIDENT),$(s))))
+$(foreach s,$(TXM_MODULE_SRCS),$(eval $(call object,m,$(MODULE),$(s))))
+$(BUILD)/r/resident.o: $(D)/resident.c $(DEPS)
+	$(CC) $(RESIDENT) -c -o $@ $<
+
+# module_images[] of resident.h: name, start and end of the image, window.
+images = { echo '.section .rodata'; echo '.global module_images, module_image_count'; echo '.balign 8'; \
+    echo 'module_images:'; i=0; for f in $(1); do i=$$((i+1)); \
+        case $$f in *.1.bin | *fault-probe.bin) w=1 ;; *) w=0 ;; esac; echo ".dword n$$i, s$$i, e$$i, $$w"; done; \
+    echo "module_image_count: .dword $$i"; i=0; for f in $(1); do i=$$((i+1)); \
+        echo "n$$i: .asciz \"$$(basename $$f .bin | sed s/^tm_/tm-/)\""; echo '.balign 16'; \
+        echo "s$$i: .incbin \"$$f\""; echo "e$$i:"; done; } >$@
+
+# The tests: storm.c takes the place of trap.c.
+T_FLAGS := $(RESIDENT) -DTXM_TESTS -I$(D)/tests
+T_SRCS  := $(D)/resident.c $(addprefix $(D)/tests/,run.c storm.c txm-context.c txm-fault.c txm-parameters.c)
+$(foreach s,$(T_SRCS),$(eval $(call object,t,$(T_FLAGS),$(s))))
+$(foreach s,$(addprefix $(D)/tests/,module-common.c regs.S txm-context.c txm-fault.c txm-parameters.c fault-probe.c),\
+    $(eval $(call object,m,$(MODULE) -I$(D)/tests,$(s))))
+
+# 1: name, 2: test, 3: window
+define module
+$(BUILD)/$(1).elf: $(call objects,m,$(TXM_MODULE_SRCS) $(D)/tests/module-common.c $(D)/tests/regs.S $(D)/tests/$(2).c)
+	$$(CC) -Wl,--defsym=MODULE_SLOT=$(3) $(TXM_MODULE_LDFLAGS) -Wl,-Map,$$@.map -o $$@ $$^ -lgcc
+endef
+$(eval $(call module,txm-context.0,txm-context,0))
+$(eval $(call module,txm-context.1,txm-context,1))
+$(eval $(call module,txm-fault,txm-fault,0))
+$(eval $(call module,txm-parameters,txm-parameters,0))
+$(eval $(call module,fault-probe,fault-probe,1))
+TEST_MODULES := $(patsubst %,$(BUILD)/%.bin,txm-context.0 txm-context.1 txm-fault txm-parameters fault-probe)
+
+$(BUILD)/%.bin: $(BUILD)/%.elf
+	$(OBJCOPY) -O binary $< $@
+$(BUILD)/t/images.S: $(TEST_MODULES)
+	@$(call images,$(abspath $(TEST_MODULES)))
+$(BUILD)/t/images.o: $(BUILD)/t/images.S
+	$(CC) $(T_FLAGS) -c -o $@ $<
+$(BUILD)/txm-tests.elf: $(call objects,r,$(filter-out %/trap.c,$(R_SRCS))) $(call objects,t,$(T_SRCS)) $(BUILD)/t/images.o
+	$(CC) $(RESIDENT_LD) -Wl,-Map,$@.map -o $@ $^ -lgcc
+tests: $(BUILD)/txm-tests.bin
+
+TM_BINS := $(sort $(wildcard $(TM_MODULES)/tm_*.bin))
+$(BUILD)/r/images.S: $(TM_BINS) $(STAMP)
+	@[ $(words $(TM_BINS)) -eq 8 ] || { echo "TM_MODULES=$(TM_MODULES) needs the 8 Thread-Metric modules"; exit 1; }
+	@$(call images,$(abspath $(TM_BINS)))
+$(BUILD)/r/images.o: $(BUILD)/r/images.S
+	$(CC) $(RESIDENT) -c -o $@ $<
+$(BUILD)/tm-all.elf: $(call objects,r,$(R_SRCS)) $(BUILD)/r/resident.o $(BUILD)/r/images.o
+	$(CC) $(RESIDENT_LD) -Wl,-Map,$@.map -o $@ $^ -lgcc
+tm: $(BUILD)/tm-all.bin
+
+clean:
+	rm -rf $(BUILD)
