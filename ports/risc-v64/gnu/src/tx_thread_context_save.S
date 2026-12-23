@@ -106,7 +106,11 @@ _tx_thread_context_save:
     sd      t0, 30*8(sp)                                // Save it on the stack
 
     /* Save mstatus and skip FP state if FS is Off.  */
+#ifdef TX_RISCV_SMODE
+    csrr    t0, sstatus                                 // mstatus is an illegal instruction here
+#else
     csrr    t0, mstatus
+#endif
     sd      t0, 29*8(sp)                                // Save mstatus
 #if defined(__riscv_float_abi_single) || defined(__riscv_float_abi_double)
     srli    t1, t0, 13
@@ -258,7 +262,11 @@ _tx_thread_not_nested_save:
     sd      t1, 30*8(sp)                                // Save it on the stack
 
     /* Save mstatus and skip FP state if FS is Off.  */
+#ifdef TX_RISCV_SMODE
+    csrr    t1, sstatus                                 // mstatus is an illegal instruction here
+#else
     csrr    t1, mstatus
+#endif
     sd      t1, 29*8(sp)                                // Save mstatus
 #if defined(__riscv_float_abi_single) || defined(__riscv_float_abi_double)
     srli    t2, t1, 13
