@@ -4,8 +4,8 @@
 #
 # Portions of this file were generated with AI assistance.
 #
-# Build the Thread-Metric images of one ThreadX configuration: eight, or for
-# TXM one that holds the eight tests as modules.
+# Build the Thread-Metric images of one ThreadX configuration and the metric
+# fixtures, or for TXM one image that holds the eight tests as modules.
 set -eu
 
 usage()
@@ -107,4 +107,19 @@ for elf in "$b"/tm_*.map; do
 done
 cp "$b"/tm_*.bin "$out/"
 cp "$b/.cflags_stamp" "$out/config"
+
+# The metric fixtures; TXnc is measured with Thread-Metric only.
+[ "$config" != TXnc ] || exit $status
+fx=$out/fixtures
+shift # CFG=
+make -C "$root/ports/risc-v64/gnu/example_build/milkv-duo256m/fixtures" -j"$jobs" all \
+    BUILD="$fx.build" CFG="$config" "$@" || die "$config: the fixtures failed to build"
+mkdir -p "$fx"
+for elf in "$fx.build"/*.elf; do
+    n=$(basename "$elf" .elf)
+    python3 "$root/scripts/check-c906-csr.py" --elf "$elf" --out "$fx/$n.csr.tsv" || status=$?
+    cp "$elf" "$elf.map" "$fx/"
+    cp "$fx.build/$n.bin" "$out/"
+done
+rm -rf "$fx.build"
 exit $status

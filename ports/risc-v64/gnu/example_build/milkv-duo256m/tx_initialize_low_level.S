@@ -20,6 +20,13 @@ trap_entry:
        restore code releases. bananapi-f3 reserves 8 bytes less.  */
     addi    sp, sp, -TX_RISCV_TRAP_FRAME_SIZE
     sd      ra, 28*8(sp)
+#ifdef TX_TRAP_STAMP
+    sd      t0, 19*8(sp)                /* where the context save puts it too */
+    csrr    t0, cycle
+    la      ra, trap_entry_cycle
+    sd      t0, 0(ra)
+    ld      t0, 19*8(sp)
+#endif
     call    _tx_thread_context_save     /* returns on the system stack */
     csrr    a0, scause
     csrr    a1, sepc

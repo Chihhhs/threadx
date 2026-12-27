@@ -16,6 +16,13 @@
 
 static void (*source_handler)(void);
 
+#ifdef TX_TRAP_STAMP
+volatile uint64_t irq_source_cycle;
+#define ISR_STAMP()             (irq_source_cycle = rdcycle())
+#else
+#define ISR_STAMP()             ((void)0)
+#endif
+
 #if defined(TX_UNWIRED)
 
 void irq_source_init(void (*handler)(void)) { source_handler = handler; }
@@ -30,6 +37,7 @@ void irq_source_fire(void) {}
 
 static void source_isr(void)
 {
+    ISR_STAMP();
     REG32(RTC_CLEAR_INTERRUPT) = 1;
     source_handler();
 }
@@ -65,6 +73,7 @@ void irq_source_fire(void)
 
 static void source_isr(void)
 {
+    ISR_STAMP();
     REG32(GPIO_EOI) = IN;
     /* The falling edge does not interrupt; it arms the next rising one.  */
     REG32(GPIO_DR) &= ~OUT;

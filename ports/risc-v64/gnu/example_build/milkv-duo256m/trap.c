@@ -29,6 +29,11 @@ void trap_fatal(unsigned long cause, unsigned long epc, unsigned long tval)
     board_finish(1);
 }
 
+#ifdef TX_TRAP_STAMP
+volatile uint64_t trap_entry_cycle;
+void (*volatile trap_done)(unsigned long cause);
+#endif
+
 void trap_handler(unsigned long cause, unsigned long epc, unsigned long tval)
 {
     if (cause == (SCAUSE_INTERRUPT | 5))
@@ -40,4 +45,8 @@ void trap_handler(unsigned long cause, unsigned long epc, unsigned long tval)
         plic_dispatch();
     else
         trap_fatal(cause, epc, tval);
+#ifdef TX_TRAP_STAMP
+    if (trap_done)
+        trap_done(cause);
+#endif
 }

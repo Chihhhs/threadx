@@ -48,6 +48,20 @@ static inline uint64_t rdtime(void)
     return t;
 }
 
+static inline uint64_t rdcycle(void)
+{
+    uint64_t t;
+    __asm__ volatile("rdcycle %0" : "=r"(t));
+    return t;
+}
+
+#ifdef TX_TRAP_STAMP
+/* Stamps of the measurement fixtures; no other build has them.  */
+extern volatile uint64_t trap_entry_cycle;      /* t1, tx_initialize_low_level.S */
+extern volatile uint64_t irq_source_cycle;      /* t2, gpio.c */
+extern void (*volatile trap_done)(unsigned long cause); /* before the context restore */
+#endif
+
 /* sbi.c */
 struct sbiret { long error; long value; };
 struct sbiret sbi_call(long eid, long fid, long a0, long a1, long a2);
@@ -77,6 +91,7 @@ void irq_source_fire(void);
 /* board.c */
 extern char board_mode[32];
 int board_arg(const char *name);
+unsigned long board_arg_value(const char *name, unsigned long fallback);
 void board_init(unsigned long hart, const void *fdt);
 void board_begin(void);
 void board_finish(int failed) __attribute__((noreturn));

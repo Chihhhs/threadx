@@ -91,6 +91,27 @@ int board_arg(const char *name)
     return 0;
 }
 
+/* The number of an argument like --samples=10000, or fallback. */
+unsigned long board_arg_value(const char *name, unsigned long fallback)
+{
+    size_t n = strlen(name);
+    const char *p = run_args;
+
+    while ((p = strchr(p, ',')))
+    {
+        unsigned long v = 0;
+
+        p++;
+        if (strncmp(p, name, n) || p[n] != '=' || p[n + 1] < '0' || p[n + 1] > '9')
+            continue;
+        for (p += n + 1; *p >= '0' && *p <= '9'; p++)
+            v = v * 10 + (unsigned long)(*p - '0');
+        if (*p == 0 || *p == ',')
+            return v;
+    }
+    return fallback;
+}
+
 static void counters_init(void)
 {
 #ifndef TX_BOARD_VIRT
