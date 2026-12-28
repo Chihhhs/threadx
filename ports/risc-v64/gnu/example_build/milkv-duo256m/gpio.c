@@ -26,6 +26,7 @@ volatile uint64_t irq_source_cycle;
 #if defined(TX_UNWIRED)
 
 void irq_source_init(void (*handler)(void)) { source_handler = handler; }
+void irq_source_prepare(void) {}
 void irq_source_fire(void) {}
 
 #elif defined(TX_BOARD_VIRT)
@@ -50,6 +51,8 @@ void irq_source_init(void (*handler)(void))
     plic_attach(RTC_IRQ, source_isr);
 }
 
+void irq_source_prepare(void) {}
+
 void irq_source_fire(void)
 {
     /* An alarm in the past goes off at once.  */
@@ -66,19 +69,30 @@ void irq_source_fire(void)
 #define GPIO_INTMASK            (GPIO_BASE + 0x34)
 #define GPIO_INTTYPE            (GPIO_BASE + 0x38)
 #define GPIO_POLARITY           (GPIO_BASE + 0x3c)
+#define GPIO_DEBOUNCE           (GPIO_BASE + 0x48)
 #define GPIO_EOI                (GPIO_BASE + 0x4c)
 
 #define OUT                     (1u << GPIO_OUT_BIT)
 #define IN                      (1u << GPIO_IN_BIT)
+
+/* The data register with the output high. Raising and lowering the line are
+   then one store each: a load of the register would count as latency. Nothing
+   else may change an output of the bank meanwhile.  */
+static uint32_t dr_high;
 
 static void source_isr(void)
 {
     ISR_STAMP();
     REG32(GPIO_EOI) = IN;
     /* The falling edge does not interrupt; it arms the next rising one.  */
-    REG32(GPIO_DR) &= ~OUT;
+    REG32(GPIO_DR) = dr_high & ~OUT;
     __asm__ volatile("fence" ::: "memory");
     source_handler();
+}
+
+void irq_source_prepare(void)
+{
+    dr_high = REG32(GPIO_DR) | OUT;
 }
 
 void irq_source_init(void (*handler)(void))
@@ -87,17 +101,20 @@ void irq_source_init(void (*handler)(void))
     REG32(GPIO_INTMASK) |= IN;
     REG32(GPIO_DR) &= ~OUT;
     REG32(GPIO_DDR) = (REG32(GPIO_DDR) | OUT) & ~IN;
+    REG32(GPIO_DEBOUNCE) &= ~IN;
     REG32(GPIO_INTTYPE) |= IN;          /* edge */
     REG32(GPIO_POLARITY) |= IN;         /* rising */
     REG32(GPIO_INTEN) |= IN;
     REG32(GPIO_EOI) = IN;
+    irq_source_prepare();
     plic_attach(GPIO_IRQ, source_isr);
     REG32(GPIO_INTMASK) &= ~IN;
+    __asm__ volatile("fence" ::: "memory");
 }
 
 void irq_source_fire(void)
 {
-    REG32(GPIO_DR) |= OUT;
+    REG32(GPIO_DR) = dr_high;
     __asm__ volatile("fence" ::: "memory");
 }
 

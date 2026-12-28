@@ -84,8 +84,11 @@ void hwtimer_init(void);
 void hwtimer_handler(void);
 extern volatile uint64_t hwtimer_deadline;      /* comparator of the last tick */
 
-/* gpio.c: one interrupt per irq_source_fire(). */
+/* gpio.c: one interrupt per irq_source_fire(). A program that fires without
+   having called irq_source_init() itself, such as a module whose resident did,
+   has its own copy of gpio.c and calls irq_source_prepare() first.  */
 void irq_source_init(void (*handler)(void));
+void irq_source_prepare(void);
 void irq_source_fire(void);
 
 /* board.c */
