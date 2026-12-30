@@ -8,7 +8,9 @@
 #   make tests                  txm-tests: modes txm-context and txm-protection
 #   make tm TM_MODULES=<dir>    tm-all: the Thread-Metric modules of
 #                               thread-metric-benchmark built with CFG=TXM
+#   make fixtures               m2-gpio: metric M2 with its threads in a module
 #   BUILD      where to build
+#   TRAP_STAMP=1   the tests with the trap entry of the fixtures
 #   WIRING_H   the pins of the GPIO loopback; UNWIRED=1 only checks the build
 CROSS_COMPILE ?= riscv64-elf-
 BUILD ?= build
@@ -19,11 +21,12 @@ include $(THREADX_ROOT)/ports_module/risc-v64/gnu/sources.mk
 .DEFAULT_GOAL := tests
 .DELETE_ON_ERROR:
 .SECONDARY:
-.PHONY: tests tm clean
+.PHONY: tests tm fixtures clean
 
 CC      := $(CROSS_COMPILE)gcc
 OBJCOPY := $(CROSS_COMPILE)objcopy
 D       := $(TXM_BOARD_DIR)
+F       := $(TX_BOARD_DIR)/fixtures
 TX_BUILD_ID ?= $(shell git -C $(THREADX_ROOT) describe --always --dirty --abbrev=12 --exclude='*')
 
 COMMON := -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -O2 $(TXM_CFLAGS) \
@@ -41,14 +44,17 @@ endif
 RESIDENT := $(COMMON) -DTX_MODE=\"any\" -DTX_CONFIG_NAME=\"TXM\" -DTX_BUILD_ID=\"$(TX_BUILD_ID)\" \
             -DTX_DEVICE_ALIAS=0x2000000000UL $(TXM_INC)
 MODULE   := $(COMMON) -DTXM_MODULE= $(TXM_INC)
+ifeq ($(TRAP_STAMP),1)
+  RESIDENT += -DTX_TRAP_STAMP
+endif
 RESIDENT_LD := $(filter-out -T $(TX_BOARD_DIR)/link.ld,$(TX_LDFLAGS)) -Wl,-z,noexecstack -T $(D)/resident.ld
 
 # Rebuild when the flags change.
 STAMP := $(BUILD)/.flags
-$(shell mkdir -p $(BUILD)/r $(BUILD)/t $(BUILD)/m; \
+$(shell mkdir -p $(BUILD)/r $(BUILD)/t $(BUILD)/m $(BUILD)/f $(BUILD)/module; \
     echo '$(CC) $(RESIDENT)' | cmp -s - $(STAMP) || echo '$(CC) $(RESIDENT)' >$(STAMP))
 
-DEPS := $(STAMP) $(TXM_HDRS) $(WIRING_H) $(wildcard $(D)/*.h $(D)/tests/*.h $(D)/*.ld) \
+DEPS := $(STAMP) $(TXM_HDRS) $(WIRING_H) $(wildcard $(D)/*.h $(D)/tests/*.h $(D)/*.ld $(F)/*.h) \
         $(TXM_PORT_DIR)/sources.mk $(D)/Makefile
 
 # 1: object directory, 2: flags, 3: source
@@ -103,13 +109,29 @@ tests: $(BUILD)/txm-tests.bin
 
 TM_BINS := $(sort $(wildcard $(TM_MODULES)/tm_*.bin))
 $(BUILD)/r/images.S: $(TM_BINS) $(STAMP)
-	@[ $(words $(TM_BINS)) -eq 8 ] || { echo "TM_MODULES=$(TM_MODULES) needs the 8 Thread-Metric modules"; exit 1; }
+	@[ $(words $(TM_BINS)) -eq 10 ] || { echo "TM_MODULES=$(TM_MODULES) needs the 10 Thread-Metric modules"; exit 1; }
 	@$(call images,$(abspath $(TM_BINS)))
 $(BUILD)/r/images.o: $(BUILD)/r/images.S
 	$(CC) $(RESIDENT) -c -o $@ $<
 $(BUILD)/tm-all.elf: $(call objects,r,$(R_SRCS)) $(BUILD)/r/resident.o $(BUILD)/r/images.o
 	$(CC) $(RESIDENT_LD) -Wl,-Map,$@.map -o $@ $^ -lgcc
 tm: $(BUILD)/tm-all.bin
+
+# The metric fixtures. Their resident is built apart, with the trap stamps, which
+# no other image may pay for. record.c is the plain fixtures'.
+F_FLAGS := $(RESIDENT) -DTXM_FIXTURE -DTX_TRAP_STAMP -DREC_ONLY -I$(F)
+F_SRCS  := $(R_SRCS) $(D)/resident.c $(F)/record.c $(D)/fixtures/m2_resident.c
+$(foreach s,$(F_SRCS),$(eval $(call object,f,$(F_FLAGS),$(s))))
+$(foreach s,$(TX_BOARD_DIR)/gpio.c $(D)/fixtures/m2_module.c,$(eval $(call object,m,$(MODULE) -I$(F),$(s))))
+$(BUILD)/module/m2-gpio.elf: $(call objects,m,$(TXM_MODULE_SRCS) $(TX_BOARD_DIR)/gpio.c $(D)/fixtures/m2_module.c)
+	$(CC) -Wl,--defsym=MODULE_SLOT=0 $(TXM_MODULE_LDFLAGS) -Wl,-Map,$@.map -o $@ $^ -lgcc
+$(BUILD)/f/images.S: $(BUILD)/module/m2-gpio.bin
+	@$(call images,$(abspath $<))
+$(BUILD)/f/images.o: $(BUILD)/f/images.S
+	$(CC) $(F_FLAGS) -c -o $@ $<
+$(BUILD)/m2-gpio.elf: $(call objects,f,$(F_SRCS)) $(BUILD)/f/images.o
+	$(CC) $(RESIDENT_LD) -Wl,-Map,$@.map -o $@ $^ -lgcc
+fixtures: $(BUILD)/m2-gpio.bin
 
 clean:
 	rm -rf $(BUILD)

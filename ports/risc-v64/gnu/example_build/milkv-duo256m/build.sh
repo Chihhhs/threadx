@@ -5,7 +5,8 @@
 # Portions of this file were generated with AI assistance.
 #
 # Build the Thread-Metric images of one ThreadX configuration and the metric
-# fixtures, or for TXM one image that holds the eight tests as modules.
+# fixtures. For TXM one image holds all tests as modules, and only M2 has
+# a fixture.
 set -eu
 
 usage()
@@ -80,7 +81,7 @@ if [ "$config" = TXM ]; then
     b=$tm/build/$target/$config
     id=$(git -C "$root" describe --always --dirty --abbrev=12 --exclude='*')-$(git -C "$tm" describe \
         --always --dirty --abbrev=12 --exclude='*' 2>/dev/null || echo unknown)
-    make -C "$root/ports_module/risc-v64/gnu/example_build/milkv-duo256m" -j"$jobs" tm \
+    make -C "$root/ports_module/risc-v64/gnu/example_build/milkv-duo256m" -j"$jobs" tm fixtures \
         BUILD="$b/resident" TM_MODULES="$b" TX_BUILD_ID="$id" "$@" || die "$config: the resident failed to build"
     python3 "$root/scripts/check-c906-csr.py" --elf "$b/resident/tm-all.elf" --out "$out/tm-all.csr.tsv" || exit
     cp "$b/resident/tm-all.elf" "$b/resident/tm-all.elf.map" "$out/"
@@ -90,6 +91,15 @@ if [ "$config" = TXM ]; then
         cp "$elf" "$out/$(basename "$elf").elf"
         cp "$elf.map" "$out/"
     done
+    mkdir -p "$out/fixtures"
+    for elf in "$b"/resident/m2-gpio.elf "$b"/resident/module/m2-gpio.elf; do
+        n=m2-gpio
+        [ "${elf%/module/*}" = "$elf" ] || n=m2-gpio.module
+        python3 "$root/scripts/check-c906-csr.py" --elf "$elf" --out "$out/fixtures/$n.csr.tsv" || exit
+        cp "$elf" "$out/fixtures/$n.elf"
+        cp "$elf.map" "$out/fixtures/$n.elf.map"
+    done
+    cp "$b/resident/m2-gpio.bin" "$out/"
     cp "$b/.cflags_stamp" "$out/config"
     exit 0
 fi

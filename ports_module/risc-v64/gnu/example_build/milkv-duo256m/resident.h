@@ -42,11 +42,20 @@ TXM_MODULE_INSTANCE *module_load(const struct module_image *image);
 void module_start(TXM_MODULE_INSTANCE *module);
 int module_wait(unsigned long seconds);
 void module_remove(TXM_MODULE_INSTANCE *module);
+int module_run(const struct module_image *image, int irq);
 void check(const char *name, int passed);
 void must(const char *what, UINT status);
 
 /* The tests' part of the resident, in tests/.  */
 UINT test_request(ULONG request, ALIGN_TYPE a, ALIGN_TYPE b, ALIGN_TYPE c);
 int test_run(void);
+
+/* The metric fixture's part, in fixtures/. Its sample records take what lies
+   between the image and the module windows, from the first 2 MiB boundary on,
+   so that large pages map them.  */
+UINT fixture_request(ULONG request, ALIGN_TYPE a, ALIGN_TYPE b, ALIGN_TYPE c);
+void fixture_run(void);
+extern char _end[];
+#define RECORDS_START           (((unsigned long)_end + 0x1fffffUL) & ~0x1fffffUL)
 
 #endif

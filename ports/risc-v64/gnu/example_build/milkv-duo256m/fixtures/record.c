@@ -10,6 +10,9 @@
 
 // Portions of this file were generated with AI assistance.
 
+/* With REC_ONLY it holds the records and their output alone, for the module
+   manager's resident, which has its own main() and creates its own threads.  */
+#include "gap.h"
 #include "record.h"
 
 #define BLOCK                   4096u
@@ -18,18 +21,22 @@
 struct record *records;
 unsigned samples;
 
+#ifndef REC_ONLY
 static ULONG64 stacks[STACKS][512];
 static unsigned stacks_used;
 static TX_THREAD load_thread;
 static volatile uint64_t load_instret;
+#endif
 static int no_hpm;
 
 
+#ifndef REC_ONLY
 int main(void)
 {
     tx_kernel_enter();
     return 0;
 }
+#endif
 
 void fail(const char *what, unsigned long at)
 {
@@ -42,6 +49,7 @@ void fail(const char *what, unsigned long at)
     board_finish(1);
 }
 
+#ifndef REC_ONLY
 void must(const char *what, UINT status)
 {
     if (status != TX_SUCCESS)
@@ -56,6 +64,7 @@ void thread_start(TX_THREAD *thread, VOID (*entry)(ULONG), UINT priority)
                                     priority, priority, TX_NO_TIME_SLICE, TX_AUTO_START));
     stacks_used++;
 }
+#endif
 
 
 /* The memory is written here once, so that the first use of a record in the
@@ -167,26 +176,10 @@ void print_event24(const char *metric, uint64_t total, unsigned long edges)
     console_puts("\n");
 }
 
-static uint64_t instret(void)
-{
-    uint64_t v;
-
-    __asm__ volatile("rdinstret %0" : "=r"(v));
-    return v;
-}
-
+#ifndef REC_ONLY
 uint64_t random_gap(void)
 {
-    static uint32_t rnd = 2463534242u;
-    uint64_t gap, start, before = instret();
-
-    rnd ^= rnd << 13;
-    rnd ^= rnd >> 17;
-    rnd ^= rnd << 5;
-    gap = TIMEBASE_HZ / 20000 + rnd % (2 * (TIMEBASE_HZ / 20000));
-    for (start = rdtime(); rdtime() - start < gap; )
-        ;
-    return instret() - before;
+    return gap_spin();
 }
 
 
@@ -221,3 +214,4 @@ void load_report(void)
     console_dec(load_instret);
     console_puts("\n");
 }
+#endif

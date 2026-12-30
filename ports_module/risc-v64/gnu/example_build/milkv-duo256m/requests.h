@@ -22,6 +22,12 @@
 #define REQUEST_CASE            5       /* name, length, passed */
 #define REQUEST_BEAT            6
 
+/* The M2 fixture's own.  */
+#define REQUEST_M2_SETUP        16      /* struct m2_setup * */
+#define REQUEST_M2_START        17
+#define REQUEST_M2_SAMPLE       18      /* const struct m2_sample * */
+#define REQUEST_M2_END          19      /* instructions of load L1 */
+
 #define ECHO_KEY                0x5a5aa5a5c3c33c3cUL
 
 struct test_info
@@ -33,6 +39,19 @@ struct test_info
     unsigned long   shared;             /* page that is enabled for the module */
     unsigned long   resident;           /* top of a part of resident memory */
     unsigned long   stop;               /* enough requests and preemptions */
+};
+
+struct m2_setup
+{
+    unsigned long   total;              /* edges, the warm-up included */
+    unsigned long   load;               /* 1: load L1 */
+    unsigned long   lose;               /* do not report this sample */
+};
+
+/* The module's stamps of one edge, in cycle; the resident has t1 and t2.  */
+struct m2_sample
+{
+    unsigned long   seq, t0, t2b, t3;
 };
 
 #endif

@@ -20,6 +20,9 @@
 extern VOID _tx_timer_interrupt(VOID);
 extern TX_THREAD *_tx_thread_current_ptr;
 
+#ifdef TX_TRAP_STAMP
+volatile uint64_t trap_entry_cycle;
+#endif
 volatile struct storm storm;
 static TX_SEMAPHORE *volatile storm_semaphore;
 static uint64_t next_tick, next_storm;

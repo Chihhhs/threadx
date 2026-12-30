@@ -13,7 +13,9 @@
 /* The resident: it owns the devices and the page tables, loads the modules
    that are linked into its image and runs the mode that tx.run= names.
      tm-all, tm-<test>            Thread-Metric, each test as a module
+     tm-port-test, tm-capacity    what the port has in common with the others
      txm-context, txm-protection  tests/, when built with TXM_TESTS
+     m2-gpio                      fixtures/, when built with TXM_FIXTURE
    The argument noasid makes every change of address space flush the TLB.  */
 #include <stdlib.h>
 #include <string.h>
@@ -27,7 +29,7 @@
 
 #define PAGE_SIZE               4096UL
 
-extern char _image_start[], _user_entry_start[], _user_entry_end[], _rodata_start[], _data_start[], _end[];
+extern char _image_start[], _user_entry_start[], _user_entry_end[], _rodata_start[], _data_start[];
 
 TXM_MODULE_INSTANCE     modules[TXM_MODULES_COUNT];
 TX_SEMAPHORE            module_done;
@@ -84,6 +86,8 @@ UINT _txm_module_manager_application_request(ULONG request, ALIGN_TYPE a, ALIGN_
     }
 #ifdef TXM_TESTS
     return test_request(request, a, b, c);
+#elif defined(TXM_FIXTURE)
+    return fixture_request(request, a, b, c);
 #else
     (void)c;
     return TX_NOT_AVAILABLE;
@@ -149,17 +153,10 @@ void module_remove(TXM_MODULE_INSTANCE *module)
 }
 
 
-#ifndef TXM_TESTS
-static TX_SEMAPHORE     irq_semaphore;
-
-static void irq_isr(void)
-{
-    tx_semaphore_put(&irq_semaphore);
-}
-
-/* The interrupt handler stays here and wakes a thread of the module, which has
-   the device page to raise the interrupt with.  */
-static void tm_run(const struct module_image *image)
+/* Run a module to its end and return its exit code. With irq it has the device
+   page to raise the interrupt with; the handler stays in the resident and wakes
+   a thread of the module.  */
+int module_run(const struct module_image *image, int irq)
 {
     TXM_MODULE_INSTANCE *module;
     int code;
@@ -168,8 +165,9 @@ static void tm_run(const struct module_image *image)
     console_puts(image->name);
     console_puts("\n");
     module = module_load(image);
+    (void)irq;
 #ifndef TX_UNWIRED
-    if (!strcmp(image->name, "tm-interrupt-preemption"))
+    if (irq)
         must("irq-page", txm_module_manager_external_memory_enable(module, (VOID *)IRQ_PAGE, PAGE_SIZE,
                                                                    TXM_MMU_ATTRIBUTE_WRITE));
 #endif
@@ -187,6 +185,22 @@ static void tm_run(const struct module_image *image)
     }
     check(image->name, code == 0);
     module_remove(module);
+    return code;
+}
+
+
+#if !defined(TXM_TESTS) && !defined(TXM_FIXTURE)
+static TX_SEMAPHORE     irq_semaphore;
+
+static void irq_isr(void)
+{
+    tx_semaphore_put(&irq_semaphore);
+}
+
+/* These two measure nothing, so tm-all leaves them out.  */
+static int compares_ports(const char *name)
+{
+    return !strcmp(name, "tm-port-test") || !strcmp(name, "tm-capacity");
 }
 
 static void tm_all(void)
@@ -197,9 +211,9 @@ static void tm_all(void)
     must("irq-semaphore", tx_semaphore_create(&irq_semaphore, "tm-irq", 0));
     irq_source_init(irq_isr);
     for (i = 0; i < module_image_count; i++)
-        if (all || !strcmp(module_images[i].name, board_mode))
+        if (all ? !compares_ports(module_images[i].name) : !strcmp(module_images[i].name, board_mode))
         {
-            tm_run(&module_images[i]);
+            module_run(&module_images[i], !strcmp(module_images[i].name, "tm-interrupt-preemption"));
             run++;
         }
     if (!run)
@@ -214,6 +228,8 @@ static VOID control(ULONG input)
 #ifdef TXM_TESTS
     if (!test_run())
         check("mode-in-image", 0);
+#elif defined(TXM_FIXTURE)
+    fixture_run();
 #else
     tm_all();
 #endif
@@ -251,6 +267,9 @@ int main(void)
     region(TXM_MODULES_START, TXM_MODULES_START + TXM_MODULES_COUNT * TXM_MODULE_WINDOW_SIZE,
            TXM_MODULE_REGION_MODULES);
     region(TXM_SHARED_PAGE, TXM_SHARED_PAGE + PAGE_SIZE, TXM_MODULE_REGION_SHARED);
+#ifdef TXM_FIXTURE
+    region(RECORDS_START, TXM_MODULES_START, TXM_MODULE_REGION_DATA);
+#endif
     region(PLIC_BASE, PLIC_BASE + 0x400000, TXM_MODULE_REGION_DEVICE);
 #ifndef TX_UNWIRED
     region(IRQ_PAGE, IRQ_PAGE + PAGE_SIZE, TXM_MODULE_REGION_DEVICE);

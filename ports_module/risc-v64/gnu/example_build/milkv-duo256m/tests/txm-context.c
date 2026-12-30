@@ -243,6 +243,40 @@ static int guards_unmapped(TXM_MODULE_INSTANCE *m)
     return 1;
 }
 
+/* An interrupt in S-mode gives back the registers that the trap entry works
+   with. regs_spin() sees this for user mode only.  */
+static int resident_registers_kept(void)
+{
+    unsigned long until = storm.total + 1000, bad = 0;
+
+    while (storm.total < until)
+    {
+        unsigned long loops = 1000, wrong;
+
+        __asm__ volatile(
+            "   li   ra, 0x5a5a0001\n"
+            "   li   t0, 0x5a5a0005\n"
+            "   li   t1, 0x5a5a0006\n"
+            "   li   t2, 0x5a5a0007\n"
+            "1: addi %0, %0, -1\n"
+            "   bnez %0, 1b\n"
+            "   li   %1, 0x5a5a0001\n"
+            "   xor  ra, ra, %1\n"
+            "   addi %1, %1, 4\n"
+            "   xor  t0, t0, %1\n"
+            "   addi %1, %1, 1\n"
+            "   xor  t1, t1, %1\n"
+            "   addi %1, %1, 1\n"
+            "   xor  t2, t2, %1\n"
+            "   or   %1, ra, t0\n"
+            "   or   %1, %1, t1\n"
+            "   or   %1, %1, t2\n"
+            : "+r"(loops), "=&r"(wrong) : : "ra", "t0", "t1", "t2");
+        bad |= wrong;
+    }
+    return !bad;
+}
+
 void context_run(void)
 {
     TXM_MODULE_INSTANCE *a, *b;
@@ -270,6 +304,7 @@ void context_run(void)
     tx_semaphore_put(&go);
     ok = module_wait(900) == 0;
     ok = module_wait(900) == 0 && ok;
+    check("registers-resident", resident_registers_kept());
     storm_stop();
     check("modules-finished", ok);
 

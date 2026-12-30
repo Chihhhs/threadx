@@ -25,6 +25,14 @@ _txm_module_manager_trap_entry:
     csrrw   sp, sscratch, sp
     addi    sp, sp, -TXM_FRAME_SIZE
     sd      ra, TXM_FRAME_RA(sp)
+#ifdef TX_TRAP_STAMP
+    /* t1 of the metric fixtures, as in the plain port's board support.  */
+    sd      t0, TXM_FRAME_T0(sp)        /* where the context save puts it too */
+    csrr    t0, cycle
+    la      ra, trap_entry_cycle
+    sd      t0, 0(ra)
+    ld      t0, TXM_FRAME_T0(sp)
+#endif
 save:
     call    _tx_thread_context_save     /* returns on the system stack */
     csrr    a0, scause
@@ -36,7 +44,17 @@ save:
 from_user:
     addi    sp, sp, -TXM_FRAME_SIZE
     sd      t0, TXM_FRAME_T0(sp)
+#ifdef TX_TRAP_STAMP
+    csrr    t0, cycle
+#endif
     sd      t1, TXM_FRAME_T1(sp)
+#ifdef TX_TRAP_STAMP
+    csrr    t1, scause                  /* a request leaves the stamp alone */
+    bgez    t1, 1f
+    la      t1, trap_entry_cycle
+    sd      t0, 0(t1)
+1:
+#endif
     csrr    t0, scause
     bgez    t0, user_exception
 
