@@ -34,8 +34,10 @@ static VOID woken_entry(ULONG input)
     (void)input;
     for (;;)
     {
-        must("get", tx_semaphore_get(&woken, TX_WAIT_FOREVER));
+        UINT status = tx_semaphore_get(&woken, TX_WAIT_FOREVER);
+
         t3 = rdcycle();
+        must("get", status);
         handled++;
     }
 }
