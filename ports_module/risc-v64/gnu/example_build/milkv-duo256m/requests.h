@@ -28,6 +28,12 @@
 #define REQUEST_M2_SAMPLE       18      /* const struct m2_sample * */
 #define REQUEST_M2_END          19      /* instructions of load L1 */
 
+/* The M3 fixture's own.  */
+#define REQUEST_M3_SETUP        20      /* struct m3_setup * */
+#define REQUEST_M3_START        21      /* the last tick was release 0 */
+#define REQUEST_M3_SAMPLE       22      /* sequence number, time after the wake */
+#define REQUEST_M3_END          23      /* instructions of load L1 */
+
 #define ECHO_KEY                0x5a5aa5a5c3c33c3cUL
 
 struct test_info
@@ -46,6 +52,13 @@ struct m2_setup
     unsigned long   total;              /* edges, the warm-up included */
     unsigned long   load;               /* 1: load L1 */
     unsigned long   lose;               /* do not report this sample */
+};
+
+struct m3_setup
+{
+    unsigned long   total;              /* releases, the warm-up included */
+    unsigned long   load;               /* priority of load L1, 0: none */
+    unsigned long   lose, miss, early, early_by;    /* see m3_resident.c */
 };
 
 /* The module's stamps of one edge, in cycle; the resident has t1 and t2.  */
