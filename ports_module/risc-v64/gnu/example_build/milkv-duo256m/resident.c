@@ -15,6 +15,8 @@
      tm-all, tm-<test>            Thread-Metric, each test as a module
      tm-port-test, tm-capacity    what the port has in common with the others
      txm-context, txm-protection  tests/, when built with TXM_TESTS
+     txm-reach                    what the modules of tm-all can reach, without
+                                  running them, when built with TXM_REACH
      m2-gpio, m3-wake, m4-ipc,
      m5-sem, m6-pmu, m7-spin      fixtures/, when built with TXM_FIXTURE
    The argument noasid makes every change of address space flush the TLB.  */
@@ -226,6 +228,34 @@ static int compares_ports(const char *name)
     return !strcmp(name, "tm-port-test") || !strcmp(name, "tm-capacity");
 }
 
+#ifdef TXM_REACH
+/* Loads every module of tm-all with the memory that module_run() gives it.  */
+static void tm_reach(void)
+{
+    unsigned long i;
+
+    if (strcmp(board_mode, "txm-reach"))
+    {
+        check("mode-in-image", 0);
+        return;
+    }
+    must("irq-semaphore", tx_semaphore_create(&irq_semaphore, "tm-irq", 0));
+    irq_source_init(irq_isr);
+    for (i = 0; i < module_image_count; i++)
+        if (!compares_ports(module_images[i].name))
+        {
+            TXM_MODULE_INSTANCE *module = module_load(&module_images[i]);
+
+#ifndef TX_UNWIRED
+            if (!strcmp(module_images[i].name, "tm-interrupt-preemption"))
+                must("irq-page", txm_module_manager_external_memory_enable(module, (VOID *)IRQ_PAGE, PAGE_SIZE,
+                                                                           TXM_MMU_ATTRIBUTE_WRITE));
+#endif
+            reach_report(module_images[i].name);
+            must("module-unload", txm_module_manager_unload(module));
+        }
+}
+#else
 static void tm_all(void)
 {
     unsigned long i;
@@ -251,6 +281,7 @@ static void tm_all(void)
         check("mode-in-image", 0);
 }
 #endif
+#endif
 
 
 static VOID control(ULONG input)
@@ -261,6 +292,8 @@ static VOID control(ULONG input)
         check("mode-in-image", 0);
 #elif defined(TXM_FIXTURE)
     fixture_run();
+#elif defined(TXM_REACH)
+    tm_reach();
 #else
     tm_all();
 #endif

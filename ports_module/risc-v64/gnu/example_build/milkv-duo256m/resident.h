@@ -45,6 +45,11 @@ int module_run(const struct module_image *image, int irq);
 void check(const char *name, int passed);
 void must(const char *what, UINT status);
 
+/* reach.c: a line for a mapping, for _txm_module_manager_mm_dump(), and all that
+   a loaded module can reach.  */
+void pte_line(UINT root, ALIGN_TYPE va, ALIGN_TYPE pa, ALIGN_TYPE size, UINT level, ULONG64 entry);
+void reach_report(const char *name);
+
 /* The tests' part of the resident, in tests/.  */
 UINT test_request(ULONG request, ALIGN_TYPE a, ALIGN_TYPE b, ALIGN_TYPE c);
 int test_run(void);

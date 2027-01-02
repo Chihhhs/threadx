@@ -5,8 +5,8 @@
 # Portions of this file were generated with AI assistance.
 #
 # Build the Thread-Metric images of one ThreadX configuration and the metric
-# fixtures. For TXM one image holds all tests as modules, and another the tests of
-# the module manager.
+# fixtures. For TXM one image holds all tests as modules, another the tests of the
+# module manager, and txm-reach.bin prints what the modules of the first can reach.
 set -eu
 
 usage()
@@ -98,7 +98,7 @@ if [ "$config" = TXM ]; then
     b=$tm/build/$target/$config${trace:+"+t"}
     id=$(git -C "$root" describe --always --dirty --abbrev=12 --exclude='*')-$(git -C "$tm" describe \
         --always --dirty --abbrev=12 --exclude='*' 2>/dev/null || echo unknown)
-    tests=tests
+    tests="tests reach"
     [ -z "$trace" ] || tests=   # they have no trace points
     make -C "$root/ports_module/risc-v64/gnu/example_build/milkv-duo256m" -j"$jobs" \
         tm fixtures $tests ${trace:+TRACE=1} TM_ROOT="$tm" \
@@ -129,12 +129,13 @@ if [ "$config" = TXM ]; then
     [ -n "$tests" ] || exit 0
     # One image for both modes, which has the name of each, as the runner wants it.
     mkdir -p "$out/tests"
-    for n in txm-tests txm-context.0 txm-context.1 txm-fault txm-parameters fault-probe; do
+    for n in txm-tests txm-reach txm-context.0 txm-context.1 txm-fault txm-parameters fault-probe; do
         elf=$b/resident/$n.elf
         python3 "$root/scripts/check-c906-csr.py" --elf "$elf" --out "$out/tests/$n.csr.tsv" || exit
         cp "$elf" "$elf.map" "$out/tests/"
     done
     for n in txm-context txm-protection; do cp "$b/resident/txm-tests.bin" "$out/$n.bin"; done
+    cp "$b/resident/txm-reach.bin" "$out/"
     exit 0
 fi
 

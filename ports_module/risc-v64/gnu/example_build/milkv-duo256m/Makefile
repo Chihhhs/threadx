@@ -8,6 +8,8 @@
 #   make tests                  txm-tests: modes txm-context and txm-protection
 #   make tm TM_MODULES=<dir>    tm-all: the Thread-Metric modules of
 #                               thread-metric-benchmark built with CFG=TXM
+#   make reach TM_MODULES=<dir> txm-reach: what those modules can reach; it loads
+#                               them and runs none, and is never measured
 #   make fixtures               m2-gpio, m3-wake, m4-ipc, m5-sem, m6-pmu, m7-spin:
 #                               metrics M2 to M7 with their threads in modules,
 #                               an image each
@@ -29,7 +31,7 @@ include $(THREADX_ROOT)/ports_module/risc-v64/gnu/sources.mk
 .DEFAULT_GOAL := tests
 .DELETE_ON_ERROR:
 .SECONDARY:
-.PHONY: tests trace-tests tm fixtures clean
+.PHONY: tests trace-tests tm reach fixtures clean
 
 CC      := $(CROSS_COMPILE)gcc
 OBJCOPY := $(CROSS_COMPILE)objcopy
@@ -68,7 +70,7 @@ TM_RESIDENT := $(RESIDENT)$(if $(filter 1,$(TRACE)), -DTXM_USER_COUNTERS=3)
 
 # Rebuild when the flags change.
 STAMP := $(BUILD)/.flags
-$(shell mkdir -p $(BUILD)/r $(BUILD)/t $(BUILD)/m $(BUILD)/m2 $(BUILD)/m3 $(BUILD)/m4 $(BUILD)/m5 $(BUILD)/m6 $(BUILD)/m7 $(BUILD)/module; \
+$(shell mkdir -p $(BUILD)/r $(BUILD)/t $(BUILD)/m $(BUILD)/m2 $(BUILD)/m3 $(BUILD)/m4 $(BUILD)/m5 $(BUILD)/m6 $(BUILD)/m7 $(BUILD)/module $(BUILD)/reach; \
     echo '$(CC) $(RESIDENT)' | cmp -s - $(STAMP) || echo '$(CC) $(RESIDENT)' >$(STAMP))
 
 DEPS := $(STAMP) $(TXM_HDRS) $(WIRING_H) $(wildcard $(D)/*.h $(D)/tests/*.h $(D)/fixtures/*.h $(D)/*.ld $(F)/*.h) \
@@ -106,7 +108,7 @@ images = { echo '.section .rodata'; echo '.global module_images, module_image_co
 
 # The tests: storm.c takes the place of trap.c.
 T_FLAGS := $(RESIDENT) -DTXM_TESTS -I$(D)/tests
-T_SRCS  := $(D)/resident.c $(addprefix $(D)/tests/,run.c storm.c txm-context.c txm-fault.c txm-parameters.c)
+T_SRCS  := $(D)/resident.c $(D)/reach.c $(addprefix $(D)/tests/,run.c storm.c txm-context.c txm-fault.c txm-parameters.c)
 $(foreach s,$(T_SRCS),$(eval $(call object,t,$(T_FLAGS),$(s))))
 $(foreach s,$(addprefix $(D)/tests/,module-common.c regs.S txm-context.c txm-fault.c txm-parameters.c fault-probe.c),\
     $(eval $(call object,m,$(MODULE) -I$(D)/tests,$(s))))
@@ -142,6 +144,12 @@ $(BUILD)/r/images.o: $(BUILD)/r/images.S
 $(BUILD)/tm-all.elf: $(call objects,r,$(R_SRCS)) $(BUILD)/r/resident.o $(BUILD)/r/images.o
 	$(CC) $(RESIDENT_LD) -Wl,-Map,$@.map -o $@ $^ -lgcc
 tm: $(BUILD)/tm-all.bin
+
+# The same modules in a resident that loads them and prints what they can reach.
+$(foreach s,$(D)/resident.c $(D)/reach.c,$(eval $(call object,reach,$(RESIDENT) -DTXM_REACH,$(s))))
+$(BUILD)/txm-reach.elf: $(call objects,r,$(R_SRCS)) $(call objects,reach,resident.c reach.c) $(BUILD)/r/images.o
+	$(CC) $(RESIDENT_LD) -Wl,-Map,$@.map -o $@ $^ -lgcc
+reach: $(BUILD)/txm-reach.bin
 
 # The resident of tm-all with one module, which makes bad trace requests.
 ifeq ($(TRACE),1)
