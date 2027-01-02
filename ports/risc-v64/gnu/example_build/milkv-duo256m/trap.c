@@ -29,8 +29,10 @@ void trap_fatal(unsigned long cause, unsigned long epc, unsigned long tval)
     board_finish(1);
 }
 
-#ifdef TX_TRAP_STAMP
+#if defined(TX_TRAP_STAMP) || defined(TM_TRACE)
 volatile uint64_t trap_entry_cycle;
+#endif
+#ifdef TX_TRAP_STAMP
 void (*volatile trap_done)(unsigned long cause);
 #endif
 

@@ -461,6 +461,13 @@ _tx_thread_no_preempt_skip_fp_restore:
     csrw    mstatus, t1                                 // Update mstatus safely
 #endif
 
+#ifdef TM_TRACE
+    la      t0, tm_trace_resume_stamp                   // The record of this return or switch
+    ld      t0, 0(t0)
+    csrr    t1, cycle
+    sd      t1, 0(t0)                                   // It ends here, not where the hook was called
+#endif
+
     ld      ra,  28*8(sp)                               // Recover return address
     ld      t0,  19*8(sp)                               // Recover t0
     ld      t1,  18*8(sp)                               // Recover t1

@@ -12,6 +12,11 @@
 
 #include "board.h"
 
+#ifdef TM_TRACE
+/* The sbi_call() of tm-trace.c stamps the calls around this one.  */
+#define sbi_call sbi_call_plain
+#endif
+
 struct sbiret sbi_call(long eid, long fid, long arg0, long arg1, long arg2)
 {
     register long a0 __asm__("a0") = arg0;
@@ -24,6 +29,10 @@ struct sbiret sbi_call(long eid, long fid, long arg0, long arg1, long arg2)
                      : "r"(a2), "r"(a6), "r"(a7) : "memory");
     return (struct sbiret){a0, a1};
 }
+
+#ifdef TM_TRACE
+#undef sbi_call
+#endif
 
 void sbi_set_timer(uint64_t deadline)
 {

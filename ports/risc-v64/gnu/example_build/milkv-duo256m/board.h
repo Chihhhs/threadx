@@ -55,9 +55,11 @@ static inline uint64_t rdcycle(void)
     return t;
 }
 
-#ifdef TX_TRAP_STAMP
-/* Stamps of the measurement fixtures; no other build has them.  */
+/* Stamps of the measurement fixtures and the traced build; no other has them.  */
+#if defined(TX_TRAP_STAMP) || defined(TM_TRACE)
 extern volatile uint64_t trap_entry_cycle;      /* t1, tx_initialize_low_level.S */
+#endif
+#ifdef TX_TRAP_STAMP
 extern volatile uint64_t irq_source_cycle;      /* t2, gpio.c */
 extern void (*volatile trap_done)(unsigned long cause); /* before the context restore */
 #endif

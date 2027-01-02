@@ -297,6 +297,13 @@ _tx_thread_schedule_skip_fp_restore:
     csrw    mstatus, t0                                 // Set mstatus
 #endif
 
+#ifdef TM_TRACE
+    la      t0, tm_trace_resume_stamp                   // The record of this return or switch
+    ld      t0, 0(t0)
+    csrr    t1, cycle
+    sd      t1, 0(t0)                                   // It ends here, not where the hook was called
+#endif
+
     ld      ra,  28*8(sp)                               // Recover return address
     ld      t0,  19*8(sp)                               // Recover t0
     ld      t1,  18*8(sp)                               // Recover t1
@@ -421,6 +428,12 @@ _tx_thread_synch_return:
     ld      s9,  3*8(sp)                                // Recover s9
     ld      s10,  2*8(sp)                               // Recover s10
     ld      s11,  1*8(sp)                               // Recover s11
+#ifdef TM_TRACE
+    la      t0, tm_trace_resume_stamp                   // The record of this return or switch
+    ld      t0, 0(t0)
+    csrr    t1, cycle
+    sd      t1, 0(t0)                                   // It ends here, not where the hook was called
+#endif
     ld      t0,  14*8(sp)                               // Recover status register
 #ifdef TX_RISCV_SMODE
     csrw    sstatus, t0                                 // Store sstatus, enables interrupt

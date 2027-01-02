@@ -13,11 +13,13 @@ usage()
 {
     cat <<EOF
 usage: $0 --config TX|TX100|TXnc|TXM --out <dir>
-          (--wiring <wiring.tsv> | --unwired | --virt) [--jobs <n>]
+          (--wiring <wiring.tsv> | --unwired | --virt) [--trace] [--jobs <n>]
 
   --wiring   the GPIO loopback chosen in task C, for the board
   --unwired  board images to check compiling and linking; not to be measured
   --virt     QEMU virt images; they show correctness, never timing
+  --trace    TX only: the Thread-Metric images with the trace points of task L,
+             which report config=TX+t; give them an --out of their own
 
 TM_ROOT is the Thread-Metric tree (default: beside the ThreadX tree).
 Exit status: 0 built and free of M-mode CSRs, 1 an image has one, 2 otherwise.
@@ -25,7 +27,7 @@ EOF
 }
 die() { echo "build: $*" >&2; exit 2; }
 
-config= out= wiring= kind= jobs=4
+config= out= wiring= kind= jobs=4 trace=
 while [ $# -gt 0 ]; do
     case $1 in
     --config | --out | --wiring | --jobs)
@@ -35,6 +37,7 @@ while [ $# -gt 0 ]; do
         --wiring) wiring=$2; kind=${kind}wired ;;
         esac
         shift 2 ;;
+    --trace) trace=1; shift ;;
     --unwired | --virt) kind=$kind${1#--}; shift ;;
     -h | --help) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
@@ -43,6 +46,8 @@ done
 case $config in TX | TX100 | TXnc | TXM) ;; *) die "unknown configuration '$config'" ;; esac
 [ -n "$out" ] || die "--out is missing"
 case $kind in wired | unwired | virt) ;; *) die "give one of --wiring, --unwired, --virt" ;; esac
+
+[ -z "$trace" ] || [ "$config" = TX ] || die "only TX has trace points, not $config"
 
 root=$(cd "$(dirname "$0")/../../../../.." && pwd)
 tm=${TM_ROOT:-$root/../thread-metric-benchmark}
@@ -108,8 +113,8 @@ if [ "$config" = TXM ]; then
 fi
 
 make -C "$tm" THREADX_ROOT="$root" threadx_c906_defconfig >/dev/null || die "defconfig failed"
-make -C "$tm" -j"$jobs" all "$@" || die "$config: build failed"
-b=$tm/build/$target/$config
+make -C "$tm" -j"$jobs" all "$@" ${trace:+TRACE=1} || die "$config: build failed"
+b=$tm/build/$target/$config${trace:+"+t"}
 status=0
 for elf in "$b"/tm_*.map; do
     elf=${elf%.map}
@@ -121,8 +126,9 @@ done
 cp "$b"/tm_*.bin "$out/"
 cp "$b/.cflags_stamp" "$out/config"
 
-# The metric fixtures; TXnc is measured with Thread-Metric only.
-[ "$config" != TXnc ] || exit $status
+# The metric fixtures; TXnc is measured with Thread-Metric only, and the traced
+# build has no other operations yet.
+[ "$config" != TXnc ] && [ -z "$trace" ] || exit $status
 fx=$out/fixtures
 shift # CFG=
 make -C "$root/ports/risc-v64/gnu/example_build/milkv-duo256m/fixtures" -j"$jobs" all \
