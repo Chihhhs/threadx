@@ -39,6 +39,11 @@
 #define REQUEST_M5_SAMPLE       25      /* const struct m5_sample * */
 #define REQUEST_M5_END          26      /* instructions of load L1 */
 
+/* The M4 fixture's own.  */
+#define REQUEST_M4_SETUP        27      /* struct m4_setup * */
+#define REQUEST_M4_SAMPLE       28      /* sequence number, t0, t3 in cycle */
+#define REQUEST_M4_END          29      /* instructions of load L1 */
+
 #define ECHO_KEY                0x5a5aa5a5c3c33c3cUL
 
 struct test_info
@@ -64,6 +69,14 @@ struct m3_setup
     unsigned long   total;              /* releases, the warm-up included */
     unsigned long   load;               /* priority of load L1, 0: none */
     unsigned long   lose, miss, early, early_by;    /* see m3_resident.c */
+};
+
+struct m4_setup
+{
+    unsigned long   total;              /* round trips, the warm-up included */
+    unsigned long   load;               /* priority of load L1, 0: none */
+    unsigned long   lose;               /* do not report this sample */
+    unsigned long   corrupt;            /* spoil this reply, counted from 1, 0: none */
 };
 
 struct m5_setup

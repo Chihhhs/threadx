@@ -9,4 +9,4 @@ their output, the L1 load and the PMU event.
 The comment on top of each file says what its stamps are.
 
 On TXM the measured threads are a module: see `fixtures/` in the example of
-`ports_module/risc-v64/gnu`, which has M2, M3 and M5 so far and shares `record.c` and `gap.h`.
+`ports_module/risc-v64/gnu`, which has M2 to M5 so far and shares `record.c` and `gap.h`.

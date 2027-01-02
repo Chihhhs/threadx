@@ -15,7 +15,8 @@
      tm-all, tm-<test>            Thread-Metric, each test as a module
      tm-port-test, tm-capacity    what the port has in common with the others
      txm-context, txm-protection  tests/, when built with TXM_TESTS
-     m2-gpio, m3-wake, m5-sem     fixtures/, when built with TXM_FIXTURE
+     m2-gpio, m3-wake, m4-ipc,
+     m5-sem                       fixtures/, when built with TXM_FIXTURE
    The argument noasid makes every change of address space flush the TLB.  */
 #include <stdlib.h>
 #include <string.h>

@@ -8,8 +8,8 @@
 #   make tests                  txm-tests: modes txm-context and txm-protection
 #   make tm TM_MODULES=<dir>    tm-all: the Thread-Metric modules of
 #                               thread-metric-benchmark built with CFG=TXM
-#   make fixtures               m2-gpio, m3-wake, m5-sem: metrics M2, M3 and M5
-#                               with their threads in a module, an image each
+#   make fixtures               m2-gpio, m3-wake, m4-ipc, m5-sem: metrics M2 to M5
+#                               with their threads in modules, an image each
 #   BUILD      where to build
 #   TRAP_STAMP=1   the tests with the trap entry of the fixtures
 #   WIRING_H   the pins of the GPIO loopback; UNWIRED=1 only checks the build
@@ -52,7 +52,7 @@ RESIDENT_LD := $(filter-out -T $(TX_BOARD_DIR)/link.ld,$(TX_LDFLAGS)) -Wl,-z,noe
 
 # Rebuild when the flags change.
 STAMP := $(BUILD)/.flags
-$(shell mkdir -p $(BUILD)/r $(BUILD)/t $(BUILD)/m $(BUILD)/m2 $(BUILD)/m3 $(BUILD)/m5 $(BUILD)/module; \
+$(shell mkdir -p $(BUILD)/r $(BUILD)/t $(BUILD)/m $(BUILD)/m2 $(BUILD)/m3 $(BUILD)/m4 $(BUILD)/m5 $(BUILD)/module; \
     echo '$(CC) $(RESIDENT)' | cmp -s - $(STAMP) || echo '$(CC) $(RESIDENT)' >$(STAMP))
 
 DEPS := $(STAMP) $(TXM_HDRS) $(WIRING_H) $(wildcard $(D)/*.h $(D)/tests/*.h $(D)/fixtures/*.h $(D)/*.ld $(F)/*.h) \
@@ -123,25 +123,36 @@ tm: $(BUILD)/tm-all.bin
 # cycle without them. record.c is the plain fixtures'.
 F_FLAGS := $(RESIDENT) -DTXM_FIXTURE -DREC_ONLY -I$(F)
 
-# 1: sources and object directory, 2: name, 3: more flags of the resident,
-# 4: more sources of the module
+# 1: source, 2: name, which images above turns into the window, 3: window,
+# 4: more sources
+define fixture_module
+$(foreach s,$(4) $(D)/fixtures/$(1).c,$(eval $(call object,m,$(MODULE) -I$(F),$(s))))
+$(BUILD)/module/$(2).elf: $(call objects,m,$(TXM_MODULE_SRCS) $(4) $(D)/fixtures/$(1).c)
+	$$(CC) -Wl,--defsym=MODULE_SLOT=$(3) $(TXM_MODULE_LDFLAGS) -Wl,-Map,$$@.map -o $$@ $$^ -lgcc
+endef
+$(eval $(call fixture_module,m2_module,m2-gpio,0,$(TX_BOARD_DIR)/gpio.c))
+$(eval $(call fixture_module,m3_module,m3-wake,0,))
+$(eval $(call fixture_module,m4_client,m4-ipc,0,))
+$(eval $(call fixture_module,m4_server,m4-ipc.1,1,))
+$(eval $(call fixture_module,m5_module,m5-sem,0,))
+
+# 1: resident's source and object directory, 2: name, 3: more flags of the
+# resident, 4: modules
 define fixture
 $(foreach s,$(R_SRCS) $(D)/resident.c $(F)/record.c $(D)/fixtures/$(1)_resident.c,\
     $(eval $(call object,$(1),$(F_FLAGS) $(3),$(s))))
-$(foreach s,$(4) $(D)/fixtures/$(1)_module.c,$(eval $(call object,m,$(MODULE) -I$(F),$(s))))
-$(BUILD)/module/$(2).elf: $(call objects,m,$(TXM_MODULE_SRCS) $(4) $(D)/fixtures/$(1)_module.c)
-	$$(CC) -Wl,--defsym=MODULE_SLOT=0 $(TXM_MODULE_LDFLAGS) -Wl,-Map,$$@.map -o $$@ $$^ -lgcc
-$(BUILD)/$(1)/images.S: $(BUILD)/module/$(2).bin
-	@$$(call images,$$(abspath $$<))
+$(BUILD)/$(1)/images.S: $(patsubst %,$(BUILD)/module/%.bin,$(4))
+	@$$(call images,$$(abspath $$^))
 $(BUILD)/$(1)/images.o: $(BUILD)/$(1)/images.S
 	$$(CC) $(F_FLAGS) $(3) -c -o $$@ $$<
 $(BUILD)/$(2).elf: $(call objects,$(1),$(R_SRCS) $(D)/resident.c $(F)/record.c $(D)/fixtures/$(1)_resident.c) $(BUILD)/$(1)/images.o
 	$$(CC) $(RESIDENT_LD) -Wl,-Map,$$@.map -o $$@ $$^ -lgcc
 fixtures: $(BUILD)/$(2).bin
 endef
-$(eval $(call fixture,m2,m2-gpio,-DTX_TRAP_STAMP,$(TX_BOARD_DIR)/gpio.c))
-$(eval $(call fixture,m3,m3-wake,,))
-$(eval $(call fixture,m5,m5-sem,-DTXM_USER_CYCLE,))
+$(eval $(call fixture,m2,m2-gpio,-DTX_TRAP_STAMP,m2-gpio))
+$(eval $(call fixture,m3,m3-wake,,m3-wake))
+$(eval $(call fixture,m4,m4-ipc,-DTXM_USER_CYCLE,m4-ipc m4-ipc.1))
+$(eval $(call fixture,m5,m5-sem,-DTXM_USER_CYCLE,m5-sem))
 
 clean:
 	rm -rf $(BUILD)
