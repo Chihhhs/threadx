@@ -34,6 +34,8 @@ _tx_initialize_low_level:
     csrw    sscratch, zero
 #ifdef TX_TRAP_STAMP
     li      t0, 7                       /* a fixture's module stamps with cycle and counts instret */
+#elif defined(TXM_USER_CYCLE)
+    li      t0, 3                       /* a fixture's module stamps with cycle; the trap entry is the plain one */
 #else
     li      t0, 2                       /* modules may read time, not cycle or instret */
 #endif

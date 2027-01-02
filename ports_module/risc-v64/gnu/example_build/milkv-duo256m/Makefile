@@ -8,8 +8,8 @@
 #   make tests                  txm-tests: modes txm-context and txm-protection
 #   make tm TM_MODULES=<dir>    tm-all: the Thread-Metric modules of
 #                               thread-metric-benchmark built with CFG=TXM
-#   make fixtures               m2-gpio, m3-wake: metrics M2 and M3 with their
-#                               threads in a module, an image each
+#   make fixtures               m2-gpio, m3-wake, m5-sem: metrics M2, M3 and M5
+#                               with their threads in a module, an image each
 #   BUILD      where to build
 #   TRAP_STAMP=1   the tests with the trap entry of the fixtures
 #   WIRING_H   the pins of the GPIO loopback; UNWIRED=1 only checks the build
@@ -52,10 +52,10 @@ RESIDENT_LD := $(filter-out -T $(TX_BOARD_DIR)/link.ld,$(TX_LDFLAGS)) -Wl,-z,noe
 
 # Rebuild when the flags change.
 STAMP := $(BUILD)/.flags
-$(shell mkdir -p $(BUILD)/r $(BUILD)/t $(BUILD)/m $(BUILD)/m2 $(BUILD)/m3 $(BUILD)/module; \
+$(shell mkdir -p $(BUILD)/r $(BUILD)/t $(BUILD)/m $(BUILD)/m2 $(BUILD)/m3 $(BUILD)/m5 $(BUILD)/module; \
     echo '$(CC) $(RESIDENT)' | cmp -s - $(STAMP) || echo '$(CC) $(RESIDENT)' >$(STAMP))
 
-DEPS := $(STAMP) $(TXM_HDRS) $(WIRING_H) $(wildcard $(D)/*.h $(D)/tests/*.h $(D)/*.ld $(F)/*.h) \
+DEPS := $(STAMP) $(TXM_HDRS) $(WIRING_H) $(wildcard $(D)/*.h $(D)/tests/*.h $(D)/fixtures/*.h $(D)/*.ld $(F)/*.h) \
         $(TXM_PORT_DIR)/sources.mk $(D)/Makefile
 
 # 1: object directory, 2: flags, 3: source
@@ -119,7 +119,8 @@ $(BUILD)/tm-all.elf: $(call objects,r,$(R_SRCS)) $(BUILD)/r/resident.o $(BUILD)/
 tm: $(BUILD)/tm-all.bin
 
 # The metric fixtures. Each has a resident of its own; only that of M2 has the
-# trap stamps, which no other image may pay for. record.c is the plain fixtures'.
+# trap stamps, which no other image may pay for. TXM_USER_CYCLE lets a module read
+# cycle without them. record.c is the plain fixtures'.
 F_FLAGS := $(RESIDENT) -DTXM_FIXTURE -DREC_ONLY -I$(F)
 
 # 1: sources and object directory, 2: name, 3: more flags of the resident,
@@ -140,6 +141,7 @@ fixtures: $(BUILD)/$(2).bin
 endef
 $(eval $(call fixture,m2,m2-gpio,-DTX_TRAP_STAMP,$(TX_BOARD_DIR)/gpio.c))
 $(eval $(call fixture,m3,m3-wake,,))
+$(eval $(call fixture,m5,m5-sem,-DTXM_USER_CYCLE,))
 
 clean:
 	rm -rf $(BUILD)

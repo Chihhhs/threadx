@@ -5,8 +5,8 @@
 # Portions of this file were generated with AI assistance.
 #
 # Build the Thread-Metric images of one ThreadX configuration and the metric
-# fixtures. For TXM one image holds all tests as modules, and only M2 and M3
-# have a fixture.
+# fixtures. For TXM one image holds all tests as modules, and only M2, M3
+# and M5 have a fixture.
 set -eu
 
 usage()
@@ -92,7 +92,7 @@ if [ "$config" = TXM ]; then
         cp "$elf.map" "$out/"
     done
     mkdir -p "$out/fixtures"
-    for n in m2-gpio m3-wake m2-gpio.module m3-wake.module; do
+    for n in m2-gpio m3-wake m5-sem m2-gpio.module m3-wake.module m5-sem.module; do
         case $n in
         *.module) elf=$b/resident/module/${n%.module}.elf ;;
         *) elf=$b/resident/$n.elf ;;
@@ -101,7 +101,7 @@ if [ "$config" = TXM ]; then
         cp "$elf" "$out/fixtures/$n.elf"
         cp "$elf.map" "$out/fixtures/$n.elf.map"
     done
-    cp "$b/resident/m2-gpio.bin" "$b/resident/m3-wake.bin" "$out/"
+    cp "$b/resident/m2-gpio.bin" "$b/resident/m3-wake.bin" "$b/resident/m5-sem.bin" "$out/"
     cp "$b/.cflags_stamp" "$out/config"
     exit 0
 fi

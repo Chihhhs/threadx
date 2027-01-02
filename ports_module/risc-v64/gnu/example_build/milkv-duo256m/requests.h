@@ -34,6 +34,11 @@
 #define REQUEST_M3_SAMPLE       22      /* sequence number, time after the wake */
 #define REQUEST_M3_END          23      /* instructions of load L1 */
 
+/* The M5 fixture's own.  */
+#define REQUEST_M5_SETUP        24      /* struct m5_setup * */
+#define REQUEST_M5_SAMPLE       25      /* const struct m5_sample * */
+#define REQUEST_M5_END          26      /* instructions of load L1 */
+
 #define ECHO_KEY                0x5a5aa5a5c3c33c3cUL
 
 struct test_info
@@ -59,6 +64,19 @@ struct m3_setup
     unsigned long   total;              /* releases, the warm-up included */
     unsigned long   load;               /* priority of load L1, 0: none */
     unsigned long   lose, miss, early, early_by;    /* see m3_resident.c */
+};
+
+struct m5_setup
+{
+    unsigned long   total;              /* pairs, the warm-up included */
+    unsigned long   load;               /* priority of load L1, 0: none */
+    unsigned long   lose;               /* do not report this sample */
+};
+
+/* The module's stamps of one pair, in cycle: see m5_resident.c.  */
+struct m5_sample
+{
+    unsigned long   seq, a, t0, t2, t3;
 };
 
 /* The module's stamps of one edge, in cycle; the resident has t1 and t2.  */
