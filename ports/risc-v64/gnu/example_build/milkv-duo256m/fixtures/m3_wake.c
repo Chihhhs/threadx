@@ -13,6 +13,7 @@
 /* Metric M3: how late the highest-priority thread wakes from tx_thread_sleep(1).
    Tick k is due at d0 + k * period on the time counter; hwtimer.c gives the
    comparator value of the last tick, and each wake must belong to the next.  */
+#include "operation.h"
 #include "record.h"
 
 static TX_THREAD wake_thread;
@@ -30,19 +31,24 @@ static VOID wake_entry(ULONG input)
     {
         uint64_t now;
 
+        TM_OPERATION_ARM(0);
         tx_thread_sleep(1);
         now = rdtime();
+        TM_OPERATION_END(0);
         due += period;
         if (hwtimer_deadline != due)
             fail("missing-release", k);
         if (now < due)
             fail("early-wake", k);
+        TM_OPERATION_RELEASE(TM_OPERATION_HANDLER, due);
         if (k >= REC_WARMUP)
         {
             records[k - REC_WARMUP].seq = k - REC_WARMUP;
             records[k - REC_WARMUP].d3 = (uint32_t)(int32_t)(now - due);
         }
     }
+    if (TM_OPERATION_FINISH())
+        board_finish(1);
     load_report();
     rec_print("M3", "-", "time", samples, REC_WARMUP);
     board_finish(0);

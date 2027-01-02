@@ -10,7 +10,7 @@
 
 // Portions of this file were generated with AI assistance.
 
-/* The kernel stream of a traced Thread-Metric build: thread switches, traps,
+/* The kernel stream of a traced build, Thread-Metric or a metric fixture: thread switches, traps,
    the services that the tests call, and SBI calls. The record format and what
    each row of the decomposition covers are in RTMux's docs/wcet/trace-format.md.
 
@@ -397,6 +397,13 @@ void tm_trace_describe(void)
     console_puts(" board=c906 clock=cycle mode=");
 #endif
     console_puts(board_mode);
+    /* The fixtures are named after their metric, m2-gpio; the tests are tm-*.  */
+    if (board_mode[0] == 'm' && board_mode[1] >= '0' && board_mode[1] <= '9')
+    {
+        console_puts(" metric=M");
+        console_putc(board_mode[1]);
+        console_puts(board_arg("--load") ? " load=L1" : " load=L0");
+    }
     console_puts("\n");
     for (i = 0; i < sizeof names / sizeof names[0]; i++)
     {
@@ -414,6 +421,8 @@ void tm_trace_describe(void)
         console_dec((uint32_t)(uintptr_t)thread);
         console_puts(" priority=");
         console_dec(thread->tx_thread_priority);
+        if (thread == &_tx_timer_thread)        /* it wakes those that sleep */
+            console_puts(" role=timer");
         console_puts("\n");
     }
 }

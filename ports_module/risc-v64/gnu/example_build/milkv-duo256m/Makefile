@@ -11,8 +11,9 @@
 #   make fixtures               m2-gpio, m3-wake, m4-ipc, m5-sem: metrics M2 to M5
 #                               with their threads in modules, an image each
 #   BUILD      where to build
-#   TRACE=1    tm with the trace points of the decomposition, for modules built
-#              with TRACE=1; TM_ROOT is the Thread-Metric tree. No other target
+#   TRACE=1    tm and fixtures with the trace points of the decomposition, tm for
+#              modules built with TRACE=1 and fixtures without M6; TM_ROOT is
+#              the Thread-Metric tree. Not for the tests
 #   TRAP_STAMP=1   the tests with the trap entry of the fixtures
 #   WIRING_H   the pins of the GPIO loopback; UNWIRED=1 only checks the build
 CROSS_COMPILE ?= riscv64-elf-
@@ -54,7 +55,12 @@ RESIDENT_LD := $(filter-out -T $(TX_BOARD_DIR)/link.ld,$(TX_LDFLAGS)) -Wl,-z,noe
 ifeq ($(TRACE),1)
   RESIDENT    += -DTM_TRACE $(TXM_TRACE_CFLAGS) -I$(TM_ROOT)/ports/common/c906
   RESIDENT_LD += $(TXM_TRACE_LDFLAGS)
+  # The modules of the fixtures; those of the tests come from TM_ROOT. The trace
+  # adds to TX_THREAD, whose size the resident checks.
+  MODULE      += $(TX_TRACE_CFLAGS) $(TX_TRACE_FIXTURE_CFLAGS)
 endif
+# tm-all: with the trace its modules read cycle.
+TM_RESIDENT := $(RESIDENT)$(if $(filter 1,$(TRACE)), -DTXM_USER_COUNTERS=3)
 
 # Rebuild when the flags change.
 STAMP := $(BUILD)/.flags
@@ -64,7 +70,7 @@ $(shell mkdir -p $(BUILD)/r $(BUILD)/t $(BUILD)/m $(BUILD)/m2 $(BUILD)/m3 $(BUIL
 DEPS := $(STAMP) $(TXM_HDRS) $(WIRING_H) $(wildcard $(D)/*.h $(D)/tests/*.h $(D)/fixtures/*.h $(D)/*.ld $(F)/*.h) \
         $(TXM_PORT_DIR)/sources.mk $(D)/Makefile
 ifeq ($(TRACE),1)
-  DEPS += $(TX_TRACE_HDRS) $(TM_ROOT)/ports/common/c906/tm-operation.h
+  DEPS += $(TX_TRACE_HDRS) $(TX_TRACE_FIXTURE_HDRS)
 endif
 
 # 1: object directory, 2: flags, 3: source
@@ -76,15 +82,15 @@ objects = $(patsubst %,$(BUILD)/$(1)/%.o,$(basename $(notdir $(2))))
 
 R_SRCS := $(TXM_KERNEL_SRCS) $(TXM_BOARD_SRCS)
 ifeq ($(TRACE),1)
-  ifneq ($(filter-out tm clean,$(or $(MAKECMDGOALS),tests)),)
-    $(error TRACE=1 is for the target tm)
+  ifneq ($(filter-out tm fixtures clean,$(or $(MAKECMDGOALS),tests)),)
+    $(error TRACE=1 is for the targets tm and fixtures)
   endif
   R_SRCS += $(TX_TRACE_SRCS) $(D)/trace-requests.c
 endif
-$(foreach s,$(R_SRCS),$(eval $(call object,r,$(RESIDENT),$(s))))
+$(foreach s,$(R_SRCS),$(eval $(call object,r,$(TM_RESIDENT),$(s))))
 $(foreach s,$(TXM_MODULE_SRCS),$(eval $(call object,m,$(MODULE),$(s))))
 $(BUILD)/r/resident.o: $(D)/resident.c $(DEPS)
-	$(CC) $(RESIDENT) -c -o $@ $<
+	$(CC) $(TM_RESIDENT) -c -o $@ $<
 
 # module_images[] of resident.h: name, start and end of the image, window.
 images = { echo '.section .rodata'; echo '.global module_images, module_image_count'; echo '.balign 8'; \
@@ -128,7 +134,7 @@ $(BUILD)/r/images.S: $(TM_BINS) $(STAMP)
 	@[ $(words $(TM_BINS)) -eq 10 ] || { echo "TM_MODULES=$(TM_MODULES) needs the 10 Thread-Metric modules"; exit 1; }
 	@$(call images,$(abspath $(TM_BINS)))
 $(BUILD)/r/images.o: $(BUILD)/r/images.S
-	$(CC) $(RESIDENT) -c -o $@ $<
+	$(CC) $(TM_RESIDENT) -c -o $@ $<
 $(BUILD)/tm-all.elf: $(call objects,r,$(R_SRCS)) $(BUILD)/r/resident.o $(BUILD)/r/images.o
 	$(CC) $(RESIDENT_LD) -Wl,-Map,$@.map -o $@ $^ -lgcc
 tm: $(BUILD)/tm-all.bin
@@ -139,6 +145,17 @@ tm: $(BUILD)/tm-all.bin
 # instret, M4 and M5 stamp with cycle. record.c is the plain fixtures'.
 F_FLAGS := $(RESIDENT) -DTXM_FIXTURE -DREC_ONLY -I$(F)
 
+# What traced fixtures add: to a module with marks, and to M7, whose marks are in
+# the resident. counters: what the modules may read then, and otherwise.
+ifeq ($(TRACE),1)
+  F_FLAGS  += -I$(TM_ROOT)/include -DTM_OPERATION_WARMUP=1000 -DTM_TEST_DURATION=1 -DTM_TEST_CYCLES=1
+  MARKS    := $(TX_TRACE_FIXTURE_SRCS) $(TM_ROOT)/ports/threadx/module-c906/tm-trace-request.c \
+              $(D)/fixtures/operation_module.c
+  M7_MARKS := $(TX_TRACE_FIXTURE_SRCS) $(F)/operation.c
+  counters := -DTXM_USER_COUNTERS=3
+  $(foreach s,$(MARKS),$(eval $(call object,m,$(MODULE),$(s))))
+endif
+
 # 1: source, 2: name, which images above turns into the window, 3: window,
 # 4: more sources, compiled below
 define fixture_module
@@ -147,33 +164,35 @@ $(BUILD)/module/$(2).elf: $(call objects,m,$(TXM_MODULE_SRCS) $(4) $(D)/fixtures
 	$$(CC) -Wl,--defsym=MODULE_SLOT=$(3) $(TXM_MODULE_LDFLAGS) -Wl,-Map,$$@.map -o $$@ $$^ -lgcc
 endef
 $(eval $(call object,m,$(MODULE) -I$(F),$(TX_BOARD_DIR)/gpio.c))
-$(eval $(call fixture_module,m2_module,m2-gpio,0,$(TX_BOARD_DIR)/gpio.c))
-$(eval $(call fixture_module,m3_module,m3-wake,0,))
-$(eval $(call fixture_module,m4_client,m4-ipc,0,))
+$(eval $(call fixture_module,m2_module,m2-gpio,0,$(TX_BOARD_DIR)/gpio.c $(MARKS)))
+$(eval $(call fixture_module,m3_module,m3-wake,0,$(MARKS)))
+$(eval $(call fixture_module,m4_client,m4-ipc,0,$(MARKS)))
 $(eval $(call fixture_module,m4_server,m4-ipc.1,1,))
-$(eval $(call fixture_module,m5_module,m5-sem,0,))
+$(eval $(call fixture_module,m5_module,m5-sem,0,$(MARKS)))
 $(eval $(call fixture_module,m6_module,m6-pmu,0,$(TX_BOARD_DIR)/gpio.c))
 $(eval $(call fixture_module,m7_module,m7-spin,0,))
 
 # 1: resident's source and object directory, 2: name, 3: more flags of the
-# resident, 4: modules
+# resident, 4: modules, 5: more sources of the resident
 define fixture
-$(foreach s,$(R_SRCS) $(D)/resident.c $(F)/record.c $(D)/fixtures/$(1)_resident.c,\
+$(foreach s,$(R_SRCS) $(D)/resident.c $(F)/record.c $(D)/fixtures/$(1)_resident.c $(5),\
     $(eval $(call object,$(1),$(F_FLAGS) $(3),$(s))))
 $(BUILD)/$(1)/images.S: $(patsubst %,$(BUILD)/module/%.bin,$(4))
 	@$$(call images,$$(abspath $$^))
 $(BUILD)/$(1)/images.o: $(BUILD)/$(1)/images.S
 	$$(CC) $(F_FLAGS) $(3) -c -o $$@ $$<
-$(BUILD)/$(2).elf: $(call objects,$(1),$(R_SRCS) $(D)/resident.c $(F)/record.c $(D)/fixtures/$(1)_resident.c) $(BUILD)/$(1)/images.o
+$(BUILD)/$(2).elf: $(call objects,$(1),$(R_SRCS) $(D)/resident.c $(F)/record.c $(D)/fixtures/$(1)_resident.c $(5)) $(BUILD)/$(1)/images.o
 	$$(CC) $(RESIDENT_LD) -Wl,-Map,$$@.map -o $$@ $$^ -lgcc
 fixtures: $(BUILD)/$(2).bin
 endef
 $(eval $(call fixture,m2,m2-gpio,-DTX_TRAP_STAMP -DTXM_USER_COUNTERS=7,m2-gpio))
-$(eval $(call fixture,m3,m3-wake,,m3-wake))
-$(eval $(call fixture,m4,m4-ipc,-DTXM_USER_COUNTERS=3,m4-ipc m4-ipc.1))
+$(eval $(call fixture,m3,m3-wake,$(counters),m3-wake))
+$(eval $(call fixture,m4,m4-ipc,-DTXM_USER_COUNTERS=3$(if $(MARKS), -DTXM_TRACE_SHARED),m4-ipc m4-ipc.1))
 $(eval $(call fixture,m5,m5-sem,-DTXM_USER_COUNTERS=3,m5-sem))
+ifneq ($(TRACE),1)
 $(eval $(call fixture,m6,m6-pmu,,m6-pmu))
-$(eval $(call fixture,m7,m7-spin,-DTX_TRAP_STAMP,m7-spin))
+endif
+$(eval $(call fixture,m7,m7-spin,-DTX_TRAP_STAMP,m7-spin,$(M7_MARKS)))
 
 clean:
 	rm -rf $(BUILD)

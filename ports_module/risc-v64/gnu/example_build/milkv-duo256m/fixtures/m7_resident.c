@@ -40,6 +40,7 @@
 
    Arguments: --ticks=<length>, and to show that a bad run fails: --room=<n>
    records, --hang never ends, --short=<ticks> spins that much less.  */
+#include "operation.h"
 #include "record.h"
 #include "resident.h"
 
@@ -71,6 +72,9 @@ static void done(unsigned long cause)
     records[n].d2 = 0;
     records[n].d3 = rec_span(rdtime() - start);
     records[n].d1 = rec_span(rdcycle() - trap_entry_cycle);
+    TM_OPERATION_END(TM_OPERATION_HANDLER);
+    TM_OPERATION_BEGAN(TM_OPERATION_HANDLER, trap_entry_cycle);
+    TM_OPERATION_ARM(TM_OPERATION_HANDLER);
     count = n + 1;
     if (n + 1 == room)
         fail("records", n + 1);
@@ -95,6 +99,7 @@ UINT fixture_request(ULONG request, ALIGN_TYPE a, ALIGN_TYPE b, ALIGN_TYPE c)
             return TX_NOT_AVAILABLE;
         start = a;
         limit = start + length + GRACE;
+        TM_OPERATION_ARM(TM_OPERATION_HANDLER);
         trap_done = done;
         return TX_SUCCESS;
     case REQUEST_M7_END:
@@ -122,6 +127,8 @@ void fixture_run(void)
     if (module_run(image, 0) || !ended)
         fail("module-ended", count);
     trap_done = NULL;
+    if (TM_OPERATION_FINISH())
+        board_finish(1);
     console_puts("m7-spin: ticks=");
     console_dec(length);
     console_puts(" interrupts=");

@@ -10,7 +10,7 @@
 
 // Portions of this file were generated with AI assistance.
 
-/* What a traced Thread-Metric module asks of tm-trace.c. Nothing that the module
+/* What a traced module asks of tm-trace.c. Nothing that the module
    passes is used before it is checked, and a refusal changes nothing.  */
 #include "resident.h"
 #include "tm-operation.h"
@@ -66,6 +66,11 @@ UINT trace_request(ULONG request, ALIGN_TYPE a, ALIGN_TYPE b, ALIGN_TYPE c)
         return TX_SUCCESS;
     case REQUEST_TRACE_DESCRIBE:
         tm_trace_describe();
+        return TX_SUCCESS;
+    case REQUEST_TRACE_DEADLINE:
+        if (!writable(module, a, sizeof(uint64_t)))
+            return TXM_MODULE_INVALID_MEMORY;
+        *(uint64_t *)a = hwtimer_deadline;
         return TX_SUCCESS;
     default:
         return TX_NOT_AVAILABLE;

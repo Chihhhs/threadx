@@ -16,6 +16,7 @@
 
    With --load the edges come from the lowest priority, and the time between
    them is that thread spinning.  */
+#include "operation.h"
 #include "record.h"
 
 static TX_THREAD fire_thread, woken_thread;
@@ -26,6 +27,8 @@ static volatile unsigned handled;
 static void isr(void)
 {
     t1 = trap_entry_cycle;      /* the next timer interrupt overwrites it */
+    TM_OPERATION_TAKE(TM_OPERATION_HANDLER);
+    TM_OPERATION_PASS(TM_OPERATION_HANDLER, 1);
     tx_semaphore_put(&woken);
 }
 
@@ -37,6 +40,7 @@ static VOID woken_entry(ULONG input)
         UINT status = tx_semaphore_get(&woken, TX_WAIT_FOREVER);
 
         t3 = rdcycle();
+        TM_OPERATION_ARRIVE(1);
         must("get", status);
         handled++;
     }
@@ -57,6 +61,8 @@ static VOID fire_entry(ULONG input)
 
         load += random_gap();
         start = rdtime();
+        TM_OPERATION_BEGIN(0);
+        TM_OPERATION_PASS(0, TM_OPERATION_HANDLER);
         t0 = rdcycle();
         irq_source_fire();
         while (handled == before)
@@ -72,6 +78,8 @@ static VOID fire_entry(ULONG input)
             r->d3 = rec_span(t3 - t0);
         }
     }
+    if (TM_OPERATION_FINISH())
+        board_finish(1);
     print_event24("M2", masked_cycles() - masked, total);
     if (board_arg("--load"))
     {

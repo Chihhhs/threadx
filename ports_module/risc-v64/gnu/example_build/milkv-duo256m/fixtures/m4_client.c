@@ -31,10 +31,13 @@ static VOID client_entry(ULONG input)
         UINT sent, got;
 
         memcpy((unsigned char *)req + 4, &i, sizeof i);
+        TM_OPERATION_BEGIN(0);
         t0 = rdcycle();
         sent = tx_queue_send(requests, req, TX_WAIT_FOREVER);
         got = tx_queue_receive(replies, rep, TX_WAIT_FOREVER);
         t3 = rdcycle();
+        TM_OPERATION_END(0);
+        TM_OPERATION_COLLECT(1, &box);
         if (sent || got || memcmp(req, rep, sizeof req))
             fail("CASE round-trip FAIL\n");
         if (i != setup.lose && request(REQUEST_M4_SAMPLE, i, t0, t3))
@@ -42,6 +45,8 @@ static VOID client_entry(ULONG input)
     }
     if (request(REQUEST_M4_END, load_instret(), 0, 0))
         fail("CASE end-refused FAIL\n");
+    if (TM_OPERATION_FINISH())
+        fail("CASE trace FAIL\n");
     request(REQUEST_EXIT, 0, 0, 0);
 }
 

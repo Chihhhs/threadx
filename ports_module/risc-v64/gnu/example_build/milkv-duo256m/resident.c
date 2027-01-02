@@ -88,6 +88,10 @@ UINT _txm_module_manager_application_request(ULONG request, ALIGN_TYPE a, ALIGN_
 #ifdef TXM_TESTS
     return test_request(request, a, b, c);
 #elif defined(TXM_FIXTURE)
+#ifdef TM_TRACE
+    if (request >= REQUEST_TRACE_OPTION && request <= REQUEST_TRACE_DEADLINE)
+        return trace_request(request, a, b, c);
+#endif
     return fixture_request(request, a, b, c);
 #else
     (void)c;
@@ -139,6 +143,10 @@ TXM_MODULE_INSTANCE *module_load(const struct module_image *image)
     memset(window, 0, TXM_MODULE_WINDOW_SIZE);
     memcpy(window, image->start, (size_t)(image->end - image->start));
     must("module-load", txm_module_manager_in_place_load(module, (CHAR *)image->name, window));
+#ifdef TXM_TRACE_SHARED
+    must("trace-page", txm_module_manager_external_memory_enable(module, (VOID *)TXM_SHARED_PAGE, PAGE_SIZE,
+                                                                 TXM_MMU_ATTRIBUTE_WRITE));
+#endif
     return module;
 }
 

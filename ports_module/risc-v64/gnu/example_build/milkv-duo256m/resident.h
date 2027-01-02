@@ -20,7 +20,6 @@
 
 #define TXM_MODULES_START       0x84000000UL
 #define TXM_MODULES_COUNT       2
-#define TXM_SHARED_PAGE         0x84800000UL
 
 /* The modules linked into the image; the Makefile writes the table.  */
 struct module_image

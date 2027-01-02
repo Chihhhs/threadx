@@ -18,9 +18,9 @@ TX_CFLAGS     := $(TX_ARCH_FLAGS) -ffreestanding -fno-common -DTX_RISCV_SMODE
 TX_LDFLAGS    := $(TX_ARCH_FLAGS) -nostdlib -static -Wl,--no-relax -Wl,--build-id=none \
                  -T $(TX_BOARD_DIR)/link.ld
 
-# The trace points of tm-trace.c, for a Thread-Metric build that asks for them
-# and defines TM_TRACE; the module manager's sources.mk adds its own. The hooks of the scheduler and the context save are
-# ThreadX's own; the calls of the tests are caught by the linker, so the tests
+# The trace points of tm-trace.c, for a build that asks for them and defines
+# TM_TRACE; the module manager's sources.mk adds its own. The hooks of the
+# scheduler and the context save are ThreadX's own; the calls of the tests are caught by the linker, so the tests
 # pay for no check and the port for no wrapper when the trace is off.
 TX_TRACE_SRCS     := $(TX_BOARD_DIR)/tm-trace.c
 TX_TRACE_HDRS     := $(TX_BOARD_DIR)/trace/tx_user.h
@@ -30,5 +30,11 @@ TX_TRACE_SERVICES := _txe_thread_resume _txe_thread_suspend _txe_thread_relinqui
                      _tx_thread_sleep _txe_queue_send _txe_queue_receive \
                      _txe_semaphore_get _txe_semaphore_put _txe_block_allocate \
                      _txe_block_release
+# What a traced fixture takes from the Thread-Metric tree besides, TM_ROOT. Its
+# rounds are warm after as many as it drops from its samples (REC_WARMUP).
+TX_TRACE_FIXTURE_CFLAGS := -DTM_TRACE -I$(TM_ROOT)/ports/common/c906 -I$(TM_ROOT)/include \
+                     -DTM_OPERATION_WARMUP=1000 -DTM_TEST_DURATION=1 -DTM_TEST_CYCLES=1
+TX_TRACE_FIXTURE_SRCS := $(TM_ROOT)/ports/common/c906/tm-operation.c $(TM_ROOT)/src/tm_report.c
+TX_TRACE_FIXTURE_HDRS := $(TM_ROOT)/ports/common/c906/tm-operation.h $(TM_ROOT)/include/tm_api.h
 TX_COMMA          := ,
 TX_TRACE_LDFLAGS  := $(addprefix -Wl$(TX_COMMA)--wrap=,$(TX_TRACE_SERVICES))

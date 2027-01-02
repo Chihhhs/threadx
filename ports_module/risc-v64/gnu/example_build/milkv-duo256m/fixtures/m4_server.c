@@ -26,6 +26,7 @@ static VOID server_entry(ULONG input)
     {
         if (tx_queue_receive(requests, m, TX_WAIT_FOREVER))
             fail("CASE receive FAIL\n");
+        TM_OPERATION_POST(1, &box, operation_of(m));
         if (++n == corrupt)
             ((unsigned char *)m)[BYTES - 1] ^= 1;
         if (tx_queue_send(replies, m, TX_WAIT_FOREVER))

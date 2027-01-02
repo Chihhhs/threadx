@@ -15,6 +15,7 @@
    at the lowest priority, in user mode too.  */
 #include <string.h>
 #include "board.h"
+#include "operation.h"
 #include "requests.h"
 #include "txm_module.h"
 
@@ -40,6 +41,18 @@ static void fail(const char *line)
         tx_thread_suspend(tx_thread_identify());
 }
 
+#ifdef TM_TRACE
+/* The resident keeps the deadlines; this is that of the last tick.  */
+static uint64_t last_deadline(void)
+{
+    uint64_t deadline;
+
+    if (request(REQUEST_TRACE_DEADLINE, (ALIGN_TYPE)&deadline, 0))
+        fail("CASE trace-request FAIL\n");
+    return deadline;
+}
+#endif
+
 static VOID wake_entry(ULONG input)
 {
     UINT status;
@@ -53,10 +66,13 @@ static VOID wake_entry(ULONG input)
     {
         uint64_t now;
 
+        TM_OPERATION_ARM(0);
         status = tx_thread_sleep(k == setup.miss ? 2 : 1);
         now = rdtime();         /* before anything else, the status too */
+        TM_OPERATION_END(0);
         if (status)
             fail("CASE sleep FAIL\n");
+        TM_OPERATION_RELEASE(TM_OPERATION_HANDLER, last_deadline());
         if (k == setup.early)
             now -= setup.early_by;
         if (k != setup.lose && request(REQUEST_M3_SAMPLE, k, now))
@@ -64,6 +80,8 @@ static VOID wake_entry(ULONG input)
     }
     if (request(REQUEST_M3_END, load_runs * LOAD_ROUNDS * LOAD_ROUND_INSTRET, 0))
         fail("CASE end-refused FAIL\n");
+    if (TM_OPERATION_FINISH())
+        fail("CASE trace FAIL\n");
     request(REQUEST_EXIT, 0, 0);
 }
 

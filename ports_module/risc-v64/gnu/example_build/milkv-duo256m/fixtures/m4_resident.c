@@ -112,6 +112,10 @@ void fixture_run(void)
     total = samples + REC_WARMUP;
     must("queue", tx_queue_create(&requests, "m4-requests", BYTES / sizeof(ULONG), request_slot, sizeof request_slot));
     must("queue", tx_queue_create(&replies, "m4-replies", BYTES / sizeof(ULONG), reply_slot, sizeof reply_slot));
+#ifdef TM_TRACE
+    /* The joins of the server, for the client to collect.  */
+    memset((void *)TXM_SHARED_PAGE, 0, 4096);
+#endif
     /* Both start threads run once this one waits, the server's first.  */
     serving = module_load(server);
     module_start(serving);

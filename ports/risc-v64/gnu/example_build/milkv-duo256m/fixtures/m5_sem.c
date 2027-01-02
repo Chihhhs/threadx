@@ -12,6 +12,7 @@
 
 /* Metric M5: one uncontended tx_semaphore_get and tx_semaphore_put. t3 - t0 is
    the pair, t2 - t0 the get alone, t1 - t0 two stamps with nothing between.  */
+#include "operation.h"
 #include "record.h"
 
 static TX_THREAD thread;
@@ -24,12 +25,15 @@ static VOID entry(ULONG input)
     (void)input;
     for (i = 0; i < samples + REC_WARMUP; i++)
     {
-        uint64_t a = rdcycle(), t0 = rdcycle(), t2, t3;
+        uint64_t a = rdcycle();
+        TM_OPERATION_BEGIN(0);          /* a traced t0 - a includes this */
+        uint64_t t0 = rdcycle(), t2, t3;
         UINT get = tx_semaphore_get(&semaphore, TX_NO_WAIT), put;
 
         t2 = rdcycle();
         put = tx_semaphore_put(&semaphore);
         t3 = rdcycle();
+        TM_OPERATION_END(0);
         if (get || put)
             fail("pair", i);
         if (i >= REC_WARMUP)
@@ -42,6 +46,8 @@ static VOID entry(ULONG input)
             r->d3 = rec_span(t3 - t0);
         }
     }
+    if (TM_OPERATION_FINISH())
+        board_finish(1);
     load_report();
     rec_print("M5", "sem", "cycle", samples, REC_WARMUP);
     board_finish(0);

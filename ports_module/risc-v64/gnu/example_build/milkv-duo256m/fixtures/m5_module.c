@@ -13,6 +13,7 @@
 /* Metric M5 on TXM, the module's half: see m5_resident.c. The timed part is that
    of the plain m5_sem.c, statement for statement, in user mode.  */
 #include "module.h"
+#include "operation.h"
 
 static TX_SEMAPHORE *semaphore;
 static ULONG64 stacks[2][512];
@@ -26,13 +27,16 @@ static VOID entry(ULONG input)
     (void)input;
     for (i = 0; i < setup.total; i++)
     {
-        uint64_t a = rdcycle(), t0 = rdcycle(), t2, t3;
+        uint64_t a = rdcycle();
+        TM_OPERATION_BEGIN(0);          /* a traced t0 - a includes this */
+        uint64_t t0 = rdcycle(), t2, t3;
         UINT get = tx_semaphore_get(semaphore, TX_NO_WAIT), put;
         struct m5_sample s;
 
         t2 = rdcycle();
         put = tx_semaphore_put(semaphore);
         t3 = rdcycle();
+        TM_OPERATION_END(0);
         if (get || put)
             fail("CASE pair FAIL\n");
         s = (struct m5_sample){ i, a, t0, t2, t3 };
@@ -41,6 +45,8 @@ static VOID entry(ULONG input)
     }
     if (request(REQUEST_M5_END, load_instret(), 0, 0))
         fail("CASE end-refused FAIL\n");
+    if (TM_OPERATION_FINISH())
+        fail("CASE trace FAIL\n");
     request(REQUEST_EXIT, 0, 0, 0);
 }
 

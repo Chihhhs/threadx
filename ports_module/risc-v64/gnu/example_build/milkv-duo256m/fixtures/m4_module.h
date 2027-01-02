@@ -15,9 +15,15 @@
 #define M4_MODULE_H
 
 #include "module.h"
+#include "operation.h"
 
 #define BYTES                   32
 #define WINDOW                  0x200000UL      /* TXM_MODULE_WINDOW_SIZE; there are two */
+
+#ifdef TM_TRACE
+/* In the page that both modules may write; the resident clears it.  */
+#define box                     (*(struct tm_operation_box *)TXM_SHARED_PAGE)
+#endif
 
 static TX_QUEUE *requests, *replies;
 static struct m4_setup setup;

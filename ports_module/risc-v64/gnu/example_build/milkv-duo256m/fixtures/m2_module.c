@@ -16,6 +16,7 @@
    raises the edges, at the lowest priority with load L1.  */
 #include <string.h>
 #include "gap.h"
+#include "operation.h"
 #include "requests.h"
 #include "txm_module.h"
 
@@ -53,6 +54,8 @@ static VOID handler_entry(ULONG input)
         UINT status = tx_semaphore_get(irq, TX_WAIT_FOREVER);
 
         t2b = rdcycle();
+        TM_OPERATION_TAKE(TM_OPERATION_HANDLER);
+        TM_OPERATION_PASS(TM_OPERATION_HANDLER, 1);
         if (status || tx_semaphore_put(woken))
             fail("CASE handler FAIL\n");
     }
@@ -66,6 +69,7 @@ static VOID woken_entry(ULONG input)
         UINT status = tx_semaphore_get(woken, TX_WAIT_FOREVER);
 
         t3 = rdcycle();
+        TM_OPERATION_ARRIVE(1);
         if (status)
             fail("CASE woken FAIL\n");
         handled++;
@@ -89,6 +93,8 @@ static VOID fire_entry(ULONG input)
             fail("CASE one-interrupt-an-edge FAIL\n");
         s.seq = i;
         start = rdtime();
+        TM_OPERATION_BEGIN(0);
+        TM_OPERATION_PASS(0, TM_OPERATION_HANDLER);
         s.t0 = rdcycle();
         irq_source_fire();
         while (handled == i)
@@ -100,6 +106,8 @@ static VOID fire_entry(ULONG input)
             fail("CASE sample-refused FAIL\n");
     }
     request(REQUEST_M2_END, load);
+    if (TM_OPERATION_FINISH())
+        fail("CASE trace FAIL\n");
     request(REQUEST_EXIT, 0);
 }
 

@@ -47,11 +47,11 @@ TXM_KERNEL_SRCS := $(filter-out $(TXM_REPLACED),$(TX_SRCS)) $(TXM_MANAGER_SRCS) 
 TXM_BOARD_SRCS  := $(filter-out $(TXM_REPLACED),$(TX_BOARD_SRCS)) $(TXM_BOARD_DIR)/tx_initialize_low_level.S
 
 # The trace points of a resident, besides TX_TRACE_*: the dispatcher of the
-# requests and what it checks their arguments with. 3: the marks in the module
-# read cycle.
+# requests and what it checks their arguments with. Where marks are in a module, it
+# has to read cycle: the Makefile adds TXM_USER_COUNTERS.
 TXM_TRACE_CHECKS  := _txm_module_manager_param_check_typed_object_for_use \
                      _txm_module_manager_inside_data_check
-TXM_TRACE_CFLAGS  := $(TX_TRACE_CFLAGS) -DTM_TRACE_MODULES -DTXM_USER_COUNTERS=3
+TXM_TRACE_CFLAGS  := $(TX_TRACE_CFLAGS) -DTM_TRACE_MODULES
 TXM_TRACE_LDFLAGS := $(TX_TRACE_LDFLAGS) $(addprefix -Wl$(TX_COMMA)--wrap=, \
                      _txm_module_manager_kernel_dispatch $(TXM_TRACE_CHECKS))
 
