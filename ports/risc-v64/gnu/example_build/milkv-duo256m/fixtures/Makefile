@@ -51,7 +51,7 @@ endif
 STAMP := $(BUILD)/.flags
 $(shell mkdir -p $(BUILD)/plain $(BUILD)/stamp; \
     echo '$(CC) $(FLAGS)' | cmp -s - $(STAMP) || echo '$(CC) $(FLAGS)' >$(STAMP))
-DEPS := $(STAMP) $(TX_HDRS) $(WIRING_H) $(F)/record.h $(F)/operation.h $(F)/Makefile \
+DEPS := $(STAMP) $(TX_HDRS) $(WIRING_H) $(F)/record.h $(F)/m3_wake.h $(F)/operation.h $(F)/Makefile \
         $(TX_BOARD_DIR)/sources.mk $(TRACE_HDRS)
 
 # board.c names the mode, so it is compiled once per image. The rest is built
