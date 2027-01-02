@@ -37,12 +37,13 @@ static UINT refused(ALIGN_TYPE pointer)
     return request(REQUEST_M7_SETUP, pointer, 0, 0) == TXM_MODULE_INVALID_MEMORY;
 }
 
-/* The start thread has the spinner's priority and no time slice: the spinner
-   runs when it is done.  */
+/* The spinner is created last: it has the priority of the resident's control thread
+   and is ready before it, so after a failure here it would run to its end first and
+   report that all is well.  */
 VOID txm_module_start(ULONG input)
 {
     (void)input;
-    if (request(REQUEST_M7_SETUP, (ALIGN_TYPE)&setup, 0, 0) || start("m7 spin", entry, stack, 0))
+    if (request(REQUEST_M7_SETUP, (ALIGN_TYPE)&setup, 0, 0))
         fail("CASE module-setup FAIL\n");
     /* The thread is in resident memory, which no request may write.  */
     if (!refused((ALIGN_TYPE)tx_thread_identify()))
@@ -51,4 +52,6 @@ VOID txm_module_start(ULONG input)
         fail("CASE read-only-refused FAIL\n");
     if (!refused(page_end()))
         fail("CASE page-end-refused FAIL\n");
+    if (start("m7 spin", entry, stack, 0))
+        fail("CASE module-setup FAIL\n");
 }
