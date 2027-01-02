@@ -92,8 +92,8 @@ if [ "$config" = TXM ]; then
         cp "$elf.map" "$out/"
     done
     mkdir -p "$out/fixtures"
-    for n in m2-gpio m3-wake m4-ipc m5-sem m2-gpio.module m3-wake.module \
-        m4-ipc.module m4-ipc.1.module m5-sem.module; do
+    for n in m2-gpio m3-wake m4-ipc m5-sem m7-spin m2-gpio.module m3-wake.module \
+        m4-ipc.module m4-ipc.1.module m5-sem.module m7-spin.module; do
         case $n in
         *.module) elf=$b/resident/module/${n%.module}.elf ;;
         *) elf=$b/resident/$n.elf ;;
@@ -102,7 +102,7 @@ if [ "$config" = TXM ]; then
         cp "$elf" "$out/fixtures/$n.elf"
         cp "$elf.map" "$out/fixtures/$n.elf.map"
     done
-    for n in m2-gpio m3-wake m4-ipc m5-sem; do cp "$b/resident/$n.bin" "$out/"; done
+    for n in m2-gpio m3-wake m4-ipc m5-sem m7-spin; do cp "$b/resident/$n.bin" "$out/"; done
     cp "$b/.cflags_stamp" "$out/config"
     exit 0
 fi

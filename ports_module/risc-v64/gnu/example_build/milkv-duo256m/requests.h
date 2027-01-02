@@ -44,6 +44,11 @@
 #define REQUEST_M4_SAMPLE       28      /* sequence number, t0, t3 in cycle */
 #define REQUEST_M4_END          29      /* instructions of load L1 */
 
+/* The M7 fixture's own.  */
+#define REQUEST_M7_SETUP        30      /* struct m7_setup * */
+#define REQUEST_M7_START        31      /* the time at which the spin starts */
+#define REQUEST_M7_END          32
+
 #define ECHO_KEY                0x5a5aa5a5c3c33c3cUL
 
 struct test_info
@@ -84,6 +89,12 @@ struct m5_setup
     unsigned long   total;              /* pairs, the warm-up included */
     unsigned long   load;               /* priority of load L1, 0: none */
     unsigned long   lose;               /* do not report this sample */
+};
+
+struct m7_setup
+{
+    unsigned long   length;             /* of the spin in time ticks */
+    unsigned long   hang;               /* 1: never end */
 };
 
 /* The module's stamps of one pair, in cycle: see m5_resident.c.  */

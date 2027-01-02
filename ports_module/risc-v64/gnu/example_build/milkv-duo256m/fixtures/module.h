@@ -10,8 +10,8 @@
 
 // Portions of this file were generated with AI assistance.
 
-/* What the modules of M4 and M5 share: requests, the end of a bad run, and their
-   threads with load L1.  */
+/* What the modules of M4 to M7 share: requests, the end of a bad run, and their
+   threads, with load L1 of M4 and M5.  */
 #ifndef FIXTURE_MODULE_H
 #define FIXTURE_MODULE_H
 

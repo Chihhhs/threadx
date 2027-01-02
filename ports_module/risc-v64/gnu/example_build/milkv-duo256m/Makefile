@@ -46,13 +46,13 @@ RESIDENT := $(COMMON) -DTX_MODE=\"any\" -DTX_CONFIG_NAME=\"TXM\" -DTX_BUILD_ID=\
             -DTX_DEVICE_ALIAS=0x2000000000UL $(TXM_INC)
 MODULE   := $(COMMON) -DTXM_MODULE= $(TXM_INC)
 ifeq ($(TRAP_STAMP),1)
-  RESIDENT += -DTX_TRAP_STAMP
+  RESIDENT += -DTX_TRAP_STAMP -DTXM_USER_COUNTERS=7
 endif
 RESIDENT_LD := $(filter-out -T $(TX_BOARD_DIR)/link.ld,$(TX_LDFLAGS)) -Wl,-z,noexecstack -T $(D)/resident.ld
 
 # Rebuild when the flags change.
 STAMP := $(BUILD)/.flags
-$(shell mkdir -p $(BUILD)/r $(BUILD)/t $(BUILD)/m $(BUILD)/m2 $(BUILD)/m3 $(BUILD)/m4 $(BUILD)/m5 $(BUILD)/module; \
+$(shell mkdir -p $(BUILD)/r $(BUILD)/t $(BUILD)/m $(BUILD)/m2 $(BUILD)/m3 $(BUILD)/m4 $(BUILD)/m5 $(BUILD)/m7 $(BUILD)/module; \
     echo '$(CC) $(RESIDENT)' | cmp -s - $(STAMP) || echo '$(CC) $(RESIDENT)' >$(STAMP))
 
 DEPS := $(STAMP) $(TXM_HDRS) $(WIRING_H) $(wildcard $(D)/*.h $(D)/tests/*.h $(D)/fixtures/*.h $(D)/*.ld $(F)/*.h) \
@@ -118,9 +118,10 @@ $(BUILD)/tm-all.elf: $(call objects,r,$(R_SRCS)) $(BUILD)/r/resident.o $(BUILD)/
 	$(CC) $(RESIDENT_LD) -Wl,-Map,$@.map -o $@ $^ -lgcc
 tm: $(BUILD)/tm-all.bin
 
-# The metric fixtures. Each has a resident of its own; only that of M2 has the
-# trap stamps, which no other image may pay for. TXM_USER_CYCLE lets a module read
-# cycle without them. record.c is the plain fixtures'.
+# The metric fixtures. Each has a resident of its own; only those of M2 and M7
+# have the trap stamps, which no other image may pay for. TXM_USER_COUNTERS is
+# what a module may read, by default time alone: M2 stamps with cycle and counts
+# instret, M4 and M5 stamp with cycle. record.c is the plain fixtures'.
 F_FLAGS := $(RESIDENT) -DTXM_FIXTURE -DREC_ONLY -I$(F)
 
 # 1: source, 2: name, which images above turns into the window, 3: window,
@@ -135,6 +136,7 @@ $(eval $(call fixture_module,m3_module,m3-wake,0,))
 $(eval $(call fixture_module,m4_client,m4-ipc,0,))
 $(eval $(call fixture_module,m4_server,m4-ipc.1,1,))
 $(eval $(call fixture_module,m5_module,m5-sem,0,))
+$(eval $(call fixture_module,m7_module,m7-spin,0,))
 
 # 1: resident's source and object directory, 2: name, 3: more flags of the
 # resident, 4: modules
@@ -149,10 +151,11 @@ $(BUILD)/$(2).elf: $(call objects,$(1),$(R_SRCS) $(D)/resident.c $(F)/record.c $
 	$$(CC) $(RESIDENT_LD) -Wl,-Map,$$@.map -o $$@ $$^ -lgcc
 fixtures: $(BUILD)/$(2).bin
 endef
-$(eval $(call fixture,m2,m2-gpio,-DTX_TRAP_STAMP,m2-gpio))
+$(eval $(call fixture,m2,m2-gpio,-DTX_TRAP_STAMP -DTXM_USER_COUNTERS=7,m2-gpio))
 $(eval $(call fixture,m3,m3-wake,,m3-wake))
-$(eval $(call fixture,m4,m4-ipc,-DTXM_USER_CYCLE,m4-ipc m4-ipc.1))
-$(eval $(call fixture,m5,m5-sem,-DTXM_USER_CYCLE,m5-sem))
+$(eval $(call fixture,m4,m4-ipc,-DTXM_USER_COUNTERS=3,m4-ipc m4-ipc.1))
+$(eval $(call fixture,m5,m5-sem,-DTXM_USER_COUNTERS=3,m5-sem))
+$(eval $(call fixture,m7,m7-spin,-DTX_TRAP_STAMP,m7-spin))
 
 clean:
 	rm -rf $(BUILD)
