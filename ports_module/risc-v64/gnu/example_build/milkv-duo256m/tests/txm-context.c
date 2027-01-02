@@ -167,30 +167,6 @@ UINT context_echo(ALIGN_TYPE a, ALIGN_TYPE b, ALIGN_TYPE c)
     return b == ~a && c == (a ^ ECHO_KEY) ? TX_SUCCESS : TX_PTR_ERROR;
 }
 
-static const char *const fields[] = { "V", "R", "W", "X", "U", "G", "A", "D" };
-
-static void emit(UINT root, ALIGN_TYPE va, ALIGN_TYPE pa, ALIGN_TYPE size, UINT level, ULONG64 entry)
-{
-    unsigned i;
-
-    console_puts("PTE\t");
-    console_dec(root);
-    console_puts("\t0x");
-    console_hex(va);
-    console_puts("\t0x");
-    console_hex(pa);
-    console_puts("\t0x");
-    console_hex(size);
-    console_puts("\t");
-    console_dec(level);
-    console_puts("\t");
-    for (i = 0; i < 8; i++)
-        console_puts(entry >> i & 1 ? fields[i] : "-");
-    console_puts("\t0x");
-    console_hex(entry >> 59);
-    console_puts("\n");
-}
-
 /* The unused end of every kernel stack still has the fill pattern.  */
 static int kernel_stacks_intact(void)
 {
@@ -296,7 +272,7 @@ void context_run(void)
 
     a = module_load(module_find("txm-context.0"));
     b = module_load(module_find("txm-context.1"));
-    _txm_module_manager_mm_dump(emit);
+    _txm_module_manager_mm_dump(pte_line);
     check("guard-pages", guards_unmapped(a) && guards_unmapped(b));
     module_start(b);
     module_start(a);

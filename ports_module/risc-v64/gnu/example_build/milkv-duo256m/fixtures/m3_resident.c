@@ -24,7 +24,7 @@
    Arguments as in record.h, and to show that a bad run fails: --lose=<n> does not
    report sample n, --miss=<n> sleeps through release n, --early=<n> hands
    over a stamp for it that is --early-by=<ticks> too early, a period if not given.  */
-#include "record.h"
+#include "m3_wake.h"
 #include "resident.h"
 #include "tx_thread.h"
 
@@ -48,7 +48,7 @@ static UINT sample(unsigned long seq, uint64_t now)
         fail("early-wake", taken);
     }
     if (hwtimer_deadline != due)
-        fail("missing-release", taken);
+        missing_release(taken, now, due, hwtimer_deadline, period);
     if (taken >= REC_WARMUP)
     {
         struct record *r = &records[taken - REC_WARMUP];
