@@ -52,7 +52,7 @@ RESIDENT_LD := $(filter-out -T $(TX_BOARD_DIR)/link.ld,$(TX_LDFLAGS)) -Wl,-z,noe
 
 # Rebuild when the flags change.
 STAMP := $(BUILD)/.flags
-$(shell mkdir -p $(BUILD)/r $(BUILD)/t $(BUILD)/m $(BUILD)/m2 $(BUILD)/m3 $(BUILD)/m4 $(BUILD)/m5 $(BUILD)/m7 $(BUILD)/module; \
+$(shell mkdir -p $(BUILD)/r $(BUILD)/t $(BUILD)/m $(BUILD)/m2 $(BUILD)/m3 $(BUILD)/m4 $(BUILD)/m5 $(BUILD)/m6 $(BUILD)/m7 $(BUILD)/module; \
     echo '$(CC) $(RESIDENT)' | cmp -s - $(STAMP) || echo '$(CC) $(RESIDENT)' >$(STAMP))
 
 DEPS := $(STAMP) $(TXM_HDRS) $(WIRING_H) $(wildcard $(D)/*.h $(D)/tests/*.h $(D)/fixtures/*.h $(D)/*.ld $(F)/*.h) \
@@ -125,17 +125,19 @@ tm: $(BUILD)/tm-all.bin
 F_FLAGS := $(RESIDENT) -DTXM_FIXTURE -DREC_ONLY -I$(F)
 
 # 1: source, 2: name, which images above turns into the window, 3: window,
-# 4: more sources
+# 4: more sources, compiled below
 define fixture_module
-$(foreach s,$(4) $(D)/fixtures/$(1).c,$(eval $(call object,m,$(MODULE) -I$(F),$(s))))
+$(eval $(call object,m,$(MODULE) -I$(F),$(D)/fixtures/$(1).c))
 $(BUILD)/module/$(2).elf: $(call objects,m,$(TXM_MODULE_SRCS) $(4) $(D)/fixtures/$(1).c)
 	$$(CC) -Wl,--defsym=MODULE_SLOT=$(3) $(TXM_MODULE_LDFLAGS) -Wl,-Map,$$@.map -o $$@ $$^ -lgcc
 endef
+$(eval $(call object,m,$(MODULE) -I$(F),$(TX_BOARD_DIR)/gpio.c))
 $(eval $(call fixture_module,m2_module,m2-gpio,0,$(TX_BOARD_DIR)/gpio.c))
 $(eval $(call fixture_module,m3_module,m3-wake,0,))
 $(eval $(call fixture_module,m4_client,m4-ipc,0,))
 $(eval $(call fixture_module,m4_server,m4-ipc.1,1,))
 $(eval $(call fixture_module,m5_module,m5-sem,0,))
+$(eval $(call fixture_module,m6_module,m6-pmu,0,$(TX_BOARD_DIR)/gpio.c))
 $(eval $(call fixture_module,m7_module,m7-spin,0,))
 
 # 1: resident's source and object directory, 2: name, 3: more flags of the
@@ -155,6 +157,7 @@ $(eval $(call fixture,m2,m2-gpio,-DTX_TRAP_STAMP -DTXM_USER_COUNTERS=7,m2-gpio))
 $(eval $(call fixture,m3,m3-wake,,m3-wake))
 $(eval $(call fixture,m4,m4-ipc,-DTXM_USER_COUNTERS=3,m4-ipc m4-ipc.1))
 $(eval $(call fixture,m5,m5-sem,-DTXM_USER_COUNTERS=3,m5-sem))
+$(eval $(call fixture,m6,m6-pmu,,m6-pmu))
 $(eval $(call fixture,m7,m7-spin,-DTX_TRAP_STAMP,m7-spin))
 
 clean:

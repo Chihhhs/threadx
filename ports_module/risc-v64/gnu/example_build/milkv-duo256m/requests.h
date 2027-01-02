@@ -49,6 +49,12 @@
 #define REQUEST_M7_START        31      /* the time at which the spin starts */
 #define REQUEST_M7_END          32
 
+/* The M6 fixture's own.  */
+#define REQUEST_M6_SETUP        33      /* struct m6_setup * */
+#define REQUEST_M6_START        34      /* an interval */
+#define REQUEST_M6_SAMPLE       35      /* its number, edges, semaphore pairs */
+#define REQUEST_M6_END          36
+
 #define ECHO_KEY                0x5a5aa5a5c3c33c3cUL
 
 struct test_info
@@ -89,6 +95,13 @@ struct m5_setup
     unsigned long   total;              /* pairs, the warm-up included */
     unsigned long   load;               /* priority of load L1, 0: none */
     unsigned long   lose;               /* do not report this sample */
+};
+
+struct m6_setup
+{
+    unsigned long   total;              /* intervals */
+    unsigned long   length;             /* of one in time ticks */
+    unsigned long   lose;               /* do not report this one */
 };
 
 struct m7_setup
