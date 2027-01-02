@@ -8,10 +8,14 @@
 #   make tests                  txm-tests: modes txm-context and txm-protection
 #   make tm TM_MODULES=<dir>    tm-all: the Thread-Metric modules of
 #                               thread-metric-benchmark built with CFG=TXM
-#   make fixtures               m2-gpio, m3-wake, m4-ipc, m5-sem: metrics M2 to M5
-#                               with their threads in modules, an image each
+#   make fixtures               m2-gpio, m3-wake, m4-ipc, m5-sem, m6-pmu, m7-spin:
+#                               metrics M2 to M7 with their threads in modules,
+#                               an image each
+#   make trace-tests TRACE=1 TM_ROOT=<dir>
+#                               trace-tests: mode trace-requests, what the traced
+#                               images have to refuse a module; never measured
 #   BUILD      where to build
-#   TRACE=1    tm and fixtures with the trace points of the decomposition, tm for
+#   TRACE=1    tm, fixtures and trace-tests with the trace points of the decomposition, tm for
 #              modules built with TRACE=1 and fixtures without M6; TM_ROOT is
 #              the Thread-Metric tree. Not for the tests
 #   TRAP_STAMP=1   the tests with the trap entry of the fixtures
@@ -25,7 +29,7 @@ include $(THREADX_ROOT)/ports_module/risc-v64/gnu/sources.mk
 .DEFAULT_GOAL := tests
 .DELETE_ON_ERROR:
 .SECONDARY:
-.PHONY: tests tm fixtures clean
+.PHONY: tests trace-tests tm fixtures clean
 
 CC      := $(CROSS_COMPILE)gcc
 OBJCOPY := $(CROSS_COMPILE)objcopy
@@ -82,8 +86,8 @@ objects = $(patsubst %,$(BUILD)/$(1)/%.o,$(basename $(notdir $(2))))
 
 R_SRCS := $(TXM_KERNEL_SRCS) $(TXM_BOARD_SRCS)
 ifeq ($(TRACE),1)
-  ifneq ($(filter-out tm fixtures clean,$(or $(MAKECMDGOALS),tests)),)
-    $(error TRACE=1 is for the targets tm and fixtures)
+  ifneq ($(filter-out tm fixtures trace-tests clean,$(or $(MAKECMDGOALS),tests)),)
+    $(error TRACE=1 is for the targets tm, fixtures and trace-tests)
   endif
   R_SRCS += $(TX_TRACE_SRCS) $(D)/trace-requests.c
 endif
@@ -138,6 +142,24 @@ $(BUILD)/r/images.o: $(BUILD)/r/images.S
 $(BUILD)/tm-all.elf: $(call objects,r,$(R_SRCS)) $(BUILD)/r/resident.o $(BUILD)/r/images.o
 	$(CC) $(RESIDENT_LD) -Wl,-Map,$@.map -o $@ $^ -lgcc
 tm: $(BUILD)/tm-all.bin
+
+# The resident of tm-all with one module, which makes bad trace requests.
+ifeq ($(TRACE),1)
+$(eval $(call object,m,$(MODULE) -I$(TM_ROOT)/ports/common/c906,$(D)/tests/trace-requests.c))
+$(BUILD)/trace-requests.elf: $(call objects,m,$(TXM_MODULE_SRCS) $(D)/tests/trace-requests.c)
+	$(CC) -Wl,--defsym=MODULE_SLOT=0 $(TXM_MODULE_LDFLAGS) -Wl,-Map,$@.map -o $@ $^ -lgcc
+$(BUILD)/q/images.S: $(BUILD)/trace-requests.bin
+	@mkdir -p $(@D)
+	@$(call images,$(abspath $(BUILD)/trace-requests.bin))
+$(BUILD)/q/images.o: $(BUILD)/q/images.S
+	$(CC) $(TM_RESIDENT) -c -o $@ $<
+$(BUILD)/trace-tests.elf: $(call objects,r,$(R_SRCS)) $(BUILD)/r/resident.o $(BUILD)/q/images.o
+	$(CC) $(RESIDENT_LD) -Wl,-Map,$@.map -o $@ $^ -lgcc
+trace-tests: $(BUILD)/trace-tests.bin
+else
+trace-tests:
+	$(error trace-tests needs TRACE=1)
+endif
 
 # The metric fixtures. Each has a resident of its own; only those of M2 and M7
 # have the trap stamps, which no other image may pay for. TXM_USER_COUNTERS is
