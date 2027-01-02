@@ -25,7 +25,7 @@ _txm_module_manager_trap_entry:
     csrrw   sp, sscratch, sp
     addi    sp, sp, -TXM_FRAME_SIZE
     sd      ra, TXM_FRAME_RA(sp)
-#ifdef TX_TRAP_STAMP
+#if defined(TX_TRAP_STAMP) || defined(TM_TRACE)
     /* t1 of the metric fixtures, as in the plain port's board support.  */
     sd      t0, TXM_FRAME_T0(sp)        /* where the context save puts it too */
     csrr    t0, cycle
@@ -44,11 +44,14 @@ save:
 from_user:
     addi    sp, sp, -TXM_FRAME_SIZE
     sd      t0, TXM_FRAME_T0(sp)
-#ifdef TX_TRAP_STAMP
+#if defined(TX_TRAP_STAMP) || defined(TM_TRACE)
     csrr    t0, cycle
 #endif
     sd      t1, TXM_FRAME_T1(sp)
-#ifdef TX_TRAP_STAMP
+#ifdef TM_TRACE
+    la      t1, trap_entry_cycle        /* of a request, too */
+    sd      t0, 0(t1)
+#elif defined(TX_TRAP_STAMP)
     csrr    t1, scause                  /* a request leaves the stamp alone */
     bgez    t1, 1f
     la      t1, trap_entry_cycle
@@ -91,6 +94,20 @@ user_exception:
     sd      ra, 0(sp)
     sd      gp, 8(sp)
     sd      tp, 16(sp)
+#ifdef TM_TRACE
+    /* Before an interrupt can come, whose record has to follow.  */
+    addi    sp, sp, -32
+    sd      a0, 0(sp)
+    sd      a1, 8(sp)
+    sd      a2, 16(sp)
+    sd      a3, 24(sp)
+    call    tm_trace_request_enter
+    ld      a0, 0(sp)
+    ld      a1, 8(sp)
+    ld      a2, 16(sp)
+    ld      a3, 24(sp)
+    addi    sp, sp, 32
+#endif
     li      t0, TXM_SSTATUS_SPP | TXM_SSTATUS_SPIE | TXM_SSTATUS_SUM
     csrs    sstatus, t0
     la      t0, request
@@ -100,6 +117,11 @@ user_exception:
 request:
     call    _txm_module_manager_kernel_dispatch     /* a0 to a3 are the caller's */
     csrci   sstatus, TXM_SSTATUS_SIE
+#ifdef TM_TRACE
+    sd      a0, 24(sp)
+    call    tm_trace_request_exit
+    ld      a0, 24(sp)
+#endif
     ld      ra, 0(sp)
     ld      gp, 8(sp)
     ld      tp, 16(sp)
@@ -113,6 +135,12 @@ request:
     or      t1, t1, t2
     csrw    sstatus, t1
     csrw    sscratch, sp
+#ifdef TM_TRACE
+    la      t1, tm_trace_resume_stamp   /* the request ends here */
+    ld      t1, 0(t1)
+    csrr    t2, cycle
+    sd      t2, 0(t1)
+#endif
     ld      sp, TXM_THREAD_USER_SP(t0)
     sret
 

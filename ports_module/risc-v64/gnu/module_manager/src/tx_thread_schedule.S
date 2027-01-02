@@ -44,6 +44,11 @@ _tx_thread_schedule:
     la      t2, _tx_timer_time_slice
     ld      sp, TXM_THREAD_STACK_PTR(t1)
     sw      t3, 0(t2)
+#ifdef TX_ENABLE_EXECUTION_CHANGE_NOTIFY
+    call    _tx_execution_thread_enter
+    la      t0, _tx_thread_current_ptr
+    ld      t1, 0(t0)
+#endif
 
     /* Kernel stacks are mapped alike everywhere, so sp stays valid.  */
     ld      t2, TXM_THREAD_SATP(t1)
@@ -87,6 +92,12 @@ solicited:
     .irp    r, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
     ld      s\r, (12-\r)*8(sp)
     .endr
+#ifdef TM_TRACE
+    la      t0, tm_trace_resume_stamp   /* this return or switch ends here */
+    ld      t0, 0(t0)
+    csrr    t2, cycle
+    sd      t2, 0(t0)
+#endif
     ld      t0, 14*8(sp)
     addi    sp, sp, TX_RISCV_SOL_FRAME_SIZE
     csrw    sstatus, t0                 /* may enable interrupts */

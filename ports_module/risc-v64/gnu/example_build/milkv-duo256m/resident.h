@@ -50,6 +50,10 @@ void must(const char *what, UINT status);
 UINT test_request(ULONG request, ALIGN_TYPE a, ALIGN_TYPE b, ALIGN_TYPE c);
 int test_run(void);
 
+/* The traced build's part, trace-requests.c.  */
+UINT trace_request(ULONG request, ALIGN_TYPE a, ALIGN_TYPE b, ALIGN_TYPE c);
+void trace_close(void);
+
 /* The metric fixture's part, in fixtures/. Its sample records take what lies
    between the image and the module windows, from the first 2 MiB boundary on,
    so that large pages map them.  */

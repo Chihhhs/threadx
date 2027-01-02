@@ -21,9 +21,6 @@
 #if !defined(TX_RISCV_SMODE) || !defined(__riscv_float_abi_double) || defined(__riscv_vector)
 #error "The RISC-V64 module port needs TX_RISCV_SMODE and the LP64D ABI, without the vector extension."
 #endif
-#ifdef TX_ENABLE_EXECUTION_CHANGE_NOTIFY
-#error "The RISC-V64 module port does not support TX_ENABLE_EXECUTION_CHANGE_NOTIFY."
-#endif
 
 #undef  TX_RISCV_TRAP_FRAME_SIZE
 #define TX_RISCV_TRAP_FRAME_SIZE                TXM_FRAME_SIZE

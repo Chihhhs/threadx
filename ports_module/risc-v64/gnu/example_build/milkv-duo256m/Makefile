@@ -11,6 +11,8 @@
 #   make fixtures               m2-gpio, m3-wake, m4-ipc, m5-sem: metrics M2 to M5
 #                               with their threads in modules, an image each
 #   BUILD      where to build
+#   TRACE=1    tm with the trace points of the decomposition, for modules built
+#              with TRACE=1; TM_ROOT is the Thread-Metric tree. No other target
 #   TRAP_STAMP=1   the tests with the trap entry of the fixtures
 #   WIRING_H   the pins of the GPIO loopback; UNWIRED=1 only checks the build
 CROSS_COMPILE ?= riscv64-elf-
@@ -42,13 +44,17 @@ else
     COMMON += -I$(dir $(WIRING_H))
   endif
 endif
-RESIDENT := $(COMMON) -DTX_MODE=\"any\" -DTX_CONFIG_NAME=\"TXM\" -DTX_BUILD_ID=\"$(TX_BUILD_ID)\" \
+RESIDENT := $(COMMON) -DTX_MODE=\"any\" -DTX_CONFIG_NAME=\"TXM$(if $(filter 1,$(TRACE)),+t)\" -DTX_BUILD_ID=\"$(TX_BUILD_ID)\" \
             -DTX_DEVICE_ALIAS=0x2000000000UL $(TXM_INC)
 MODULE   := $(COMMON) -DTXM_MODULE= $(TXM_INC)
 ifeq ($(TRAP_STAMP),1)
   RESIDENT += -DTX_TRAP_STAMP -DTXM_USER_COUNTERS=7
 endif
 RESIDENT_LD := $(filter-out -T $(TX_BOARD_DIR)/link.ld,$(TX_LDFLAGS)) -Wl,-z,noexecstack -T $(D)/resident.ld
+ifeq ($(TRACE),1)
+  RESIDENT    += -DTM_TRACE $(TXM_TRACE_CFLAGS) -I$(TM_ROOT)/ports/common/c906
+  RESIDENT_LD += $(TXM_TRACE_LDFLAGS)
+endif
 
 # Rebuild when the flags change.
 STAMP := $(BUILD)/.flags
@@ -57,6 +63,9 @@ $(shell mkdir -p $(BUILD)/r $(BUILD)/t $(BUILD)/m $(BUILD)/m2 $(BUILD)/m3 $(BUIL
 
 DEPS := $(STAMP) $(TXM_HDRS) $(WIRING_H) $(wildcard $(D)/*.h $(D)/tests/*.h $(D)/fixtures/*.h $(D)/*.ld $(F)/*.h) \
         $(TXM_PORT_DIR)/sources.mk $(D)/Makefile
+ifeq ($(TRACE),1)
+  DEPS += $(TX_TRACE_HDRS) $(TM_ROOT)/ports/common/c906/tm-operation.h
+endif
 
 # 1: object directory, 2: flags, 3: source
 define object
@@ -66,6 +75,12 @@ endef
 objects = $(patsubst %,$(BUILD)/$(1)/%.o,$(basename $(notdir $(2))))
 
 R_SRCS := $(TXM_KERNEL_SRCS) $(TXM_BOARD_SRCS)
+ifeq ($(TRACE),1)
+  ifneq ($(filter-out tm clean,$(or $(MAKECMDGOALS),tests)),)
+    $(error TRACE=1 is for the target tm)
+  endif
+  R_SRCS += $(TX_TRACE_SRCS) $(D)/trace-requests.c
+endif
 $(foreach s,$(R_SRCS),$(eval $(call object,r,$(RESIDENT),$(s))))
 $(foreach s,$(TXM_MODULE_SRCS),$(eval $(call object,m,$(MODULE),$(s))))
 $(BUILD)/r/resident.o: $(D)/resident.c $(DEPS)

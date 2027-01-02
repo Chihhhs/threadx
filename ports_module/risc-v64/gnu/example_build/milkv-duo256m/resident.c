@@ -98,7 +98,11 @@ UINT _txm_module_manager_application_request(ULONG request, ALIGN_TYPE a, ALIGN_
         __asm__ volatile("csrr %0, hpmcounter5" : "=r"(*(unsigned long *)a));
         return TX_SUCCESS;
     }
+#ifdef TM_TRACE
+    return trace_request(request, a, b, c);
+#else
     return TX_NOT_AVAILABLE;
+#endif
 #endif
 }
 
@@ -156,6 +160,9 @@ int module_wait(unsigned long seconds)
 
 void module_remove(TXM_MODULE_INSTANCE *module)
 {
+#ifdef TM_TRACE
+    trace_close();
+#endif
     must("module-stop", txm_module_manager_stop(module));
     must("module-unload", txm_module_manager_unload(module));
 }
@@ -216,6 +223,14 @@ static void tm_all(void)
     unsigned long i;
     int all = !strcmp(board_mode, "tm-all"), run = 0;
 
+#ifdef TM_TRACE
+    /* A log holds one trace.  */
+    if (all)
+    {
+        check("trace-of-one-test", 0);
+        return;
+    }
+#endif
     must("irq-semaphore", tx_semaphore_create(&irq_semaphore, "tm-irq", 0));
     irq_source_init(irq_isr);
     for (i = 0; i < module_image_count; i++)

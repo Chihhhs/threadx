@@ -18,6 +18,9 @@
     .global _tx_thread_context_restore
 _tx_thread_context_restore:
     csrci   sstatus, TXM_SSTATUS_SIE
+#ifdef TX_ENABLE_EXECUTION_CHANGE_NOTIFY
+    call    _tx_execution_isr_exit
+#endif
 
     la      t0, _tx_thread_system_state
     lw      t1, 0(t0)

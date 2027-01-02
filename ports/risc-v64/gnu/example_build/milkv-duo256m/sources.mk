@@ -19,7 +19,7 @@ TX_LDFLAGS    := $(TX_ARCH_FLAGS) -nostdlib -static -Wl,--no-relax -Wl,--build-i
                  -T $(TX_BOARD_DIR)/link.ld
 
 # The trace points of tm-trace.c, for a Thread-Metric build that asks for them
-# and defines TM_TRACE. The hooks of the scheduler and the context save are
+# and defines TM_TRACE; the module manager's sources.mk adds its own. The hooks of the scheduler and the context save are
 # ThreadX's own; the calls of the tests are caught by the linker, so the tests
 # pay for no check and the port for no wrapper when the trace is off.
 TX_TRACE_SRCS     := $(TX_BOARD_DIR)/tm-trace.c

@@ -42,6 +42,12 @@
     li      t0, 0x6000                  /* the registers were just loaded: FS = Dirty */
     or      t0, t0, t1
     csrw    sstatus, t0
+#ifdef TM_TRACE
+    la      t0, tm_trace_resume_stamp   /* this return or switch ends here */
+    ld      t0, 0(t0)
+    csrr    t2, cycle
+    sd      t2, 0(t0)
+#endif
     ld      ra, TXM_FRAME_RA(sp)
     ld      s0, TXM_FRAME_S0(sp)
     ld      t6, 13*8(sp)

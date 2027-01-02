@@ -58,6 +58,14 @@
 #define REQUEST_M6_SAMPLE       35      /* its number, edges, semaphore pairs */
 #define REQUEST_M6_END          36
 
+/* The traced Thread-Metric modules' own: the tm_trace_*() of tm-operation.h. Not
+   available in any other resident.  */
+#define REQUEST_TRACE_OPTION    37      /* name, its size, unsigned long *: in the fallback */
+#define REQUEST_TRACE_START     38      /* const uint32_t *: the gate */
+#define REQUEST_TRACE_STOP      39      /* struct tm_trace_info * */
+#define REQUEST_TRACE_READ      40      /* first, struct tm_trace_record *, count */
+#define REQUEST_TRACE_DESCRIBE  41
+
 #define ECHO_KEY                0x5a5aa5a5c3c33c3cUL
 
 struct test_info

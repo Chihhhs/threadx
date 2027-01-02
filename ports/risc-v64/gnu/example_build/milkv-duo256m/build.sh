@@ -18,8 +18,9 @@ usage: $0 --config TX|TX100|TXnc|TXM --out <dir>
   --wiring   the GPIO loopback chosen in task C, for the board
   --unwired  board images to check compiling and linking; not to be measured
   --virt     QEMU virt images; they show correctness, never timing
-  --trace    TX only: the Thread-Metric images with the trace points of task L,
-             which report config=TX+t; give them an --out of their own
+  --trace    TX and TXM: the Thread-Metric images with the trace points of
+             task L, which report config=TX+t or TXM+t; give them an --out of
+             their own. The one image of TXM then runs one test a boot
 
 TM_ROOT is the Thread-Metric tree (default: beside the ThreadX tree).
 Exit status: 0 built and free of M-mode CSRs, 1 an image has one, 2 otherwise.
@@ -47,7 +48,7 @@ case $config in TX | TX100 | TXnc | TXM) ;; *) die "unknown configuration '$conf
 [ -n "$out" ] || die "--out is missing"
 case $kind in wired | unwired | virt) ;; *) die "give one of --wiring, --unwired, --virt" ;; esac
 
-[ -z "$trace" ] || [ "$config" = TX ] || die "only TX has trace points, not $config"
+case $trace$config in 1TX100 | 1TXnc) die "only TX and TXM have trace points, not $config" ;; esac
 
 root=$(cd "$(dirname "$0")/../../../../.." && pwd)
 tm=${TM_ROOT:-$root/../thread-metric-benchmark}
@@ -82,11 +83,14 @@ esac
 
 if [ "$config" = TXM ]; then
     make -C "$tm" THREADX_ROOT="$root" threadx_module_c906_defconfig >/dev/null || die "defconfig failed"
-    make -C "$tm" -j"$jobs" all "$@" || die "$config: the modules failed to build"
-    b=$tm/build/$target/$config
+    make -C "$tm" -j"$jobs" all "$@" ${trace:+TRACE=1} || die "$config: the modules failed to build"
+    b=$tm/build/$target/$config${trace:+"+t"}
     id=$(git -C "$root" describe --always --dirty --abbrev=12 --exclude='*')-$(git -C "$tm" describe \
         --always --dirty --abbrev=12 --exclude='*' 2>/dev/null || echo unknown)
-    make -C "$root/ports_module/risc-v64/gnu/example_build/milkv-duo256m" -j"$jobs" tm fixtures \
+    targets="tm fixtures"
+    [ -z "$trace" ] || targets=tm
+    make -C "$root/ports_module/risc-v64/gnu/example_build/milkv-duo256m" -j"$jobs" \
+        $targets ${trace:+TRACE=1} TM_ROOT="$tm" \
         BUILD="$b/resident" TM_MODULES="$b" TX_BUILD_ID="$id" "$@" || die "$config: the resident failed to build"
     python3 "$root/scripts/check-c906-csr.py" --elf "$b/resident/tm-all.elf" --out "$out/tm-all.csr.tsv" || exit
     cp "$b/resident/tm-all.elf" "$b/resident/tm-all.elf.map" "$out/"
@@ -96,6 +100,8 @@ if [ "$config" = TXM ]; then
         cp "$elf" "$out/$(basename "$elf").elf"
         cp "$elf.map" "$out/"
     done
+    cp "$b/.cflags_stamp" "$out/config"
+    [ -z "$trace" ] || exit 0           # the fixtures have no trace points yet
     mkdir -p "$out/fixtures"
     for n in m2-gpio m3-wake m4-ipc m5-sem m6-pmu m7-spin m2-gpio.module m3-wake.module \
         m4-ipc.module m4-ipc.1.module m5-sem.module m6-pmu.module m7-spin.module; do
@@ -108,7 +114,6 @@ if [ "$config" = TXM ]; then
         cp "$elf.map" "$out/fixtures/$n.elf.map"
     done
     for n in m2-gpio m3-wake m4-ipc m5-sem m6-pmu m7-spin; do cp "$b/resident/$n.bin" "$out/"; done
-    cp "$b/.cflags_stamp" "$out/config"
     exit 0
 fi
 
