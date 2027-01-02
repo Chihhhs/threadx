@@ -16,6 +16,9 @@
 
 #define REQUEST_WRITE           1       /* text, length */
 #define REQUEST_EXIT            2       /* 0: passed, 1: failed, 2: reported an error */
+/* Thread-Metric's own: event 0x24 of the C906, which a module may not read. Not
+   available without the argument --event24.  */
+#define REQUEST_EVENT24         7       /* unsigned long * */
 /* The tests' own.  */
 #define REQUEST_ECHO            3       /* a, ~a, a ^ ECHO_KEY */
 #define REQUEST_INFO            4       /* struct test_info * */

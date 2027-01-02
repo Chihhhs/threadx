@@ -91,6 +91,13 @@ UINT _txm_module_manager_application_request(ULONG request, ALIGN_TYPE a, ALIGN_
     return fixture_request(request, a, b, c);
 #else
     (void)c;
+    if (request == REQUEST_EVENT24 && board_arg("--event24"))
+    {
+        if (!TXM_MODULE_MANAGER_CHECK_INSIDE_DATA_WRITE(module, a, sizeof(unsigned long)))
+            return TXM_MODULE_INVALID_MEMORY;
+        __asm__ volatile("csrr %0, hpmcounter5" : "=r"(*(unsigned long *)a));
+        return TX_SUCCESS;
+    }
     return TX_NOT_AVAILABLE;
 #endif
 }
