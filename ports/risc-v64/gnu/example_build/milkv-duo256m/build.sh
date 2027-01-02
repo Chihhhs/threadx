@@ -23,6 +23,7 @@ usage: $0 --config TX|TX100|TXnc|TXM --out <dir>
              with the tests then runs one test a boot
 
 TM_ROOT is the Thread-Metric tree (default: beside the ThreadX tree).
+CROSS_COMPILE is the prefix of the compiler for every part (riscv-none-elf-).
 Exit status: 0 built and free of M-mode CSRs, 1 an image has one, 2 otherwise.
 EOF
 }
@@ -49,6 +50,15 @@ case $config in TX | TX100 | TXnc | TXM) ;; *) die "unknown configuration '$conf
 case $kind in wired | unwired | virt) ;; *) die "give one of --wiring, --unwired, --virt" ;; esac
 
 case $trace$config in 1TX100 | 1TXnc) die "only TX and TXM have trace points, not $config" ;; esac
+
+# The makefiles have defaults of their own, and Thread-Metric's takes CC and AR from
+# the environment.
+CROSS_COMPILE=${CROSS_COMPILE:-riscv-none-elf-}
+export CROSS_COMPILE
+unset CC AR
+compiler=$("${CROSS_COMPILE}gcc" --version 2>/dev/null | head -n 1)
+[ -n "$compiler" ] || die "no compiler ${CROSS_COMPILE}gcc; set CROSS_COMPILE"
+echo "build: $compiler"
 
 root=$(cd "$(dirname "$0")/../../../../.." && pwd)
 tm=${TM_ROOT:-$root/../thread-metric-benchmark}

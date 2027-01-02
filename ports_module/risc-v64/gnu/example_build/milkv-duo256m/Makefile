@@ -16,7 +16,7 @@
 #              the Thread-Metric tree. Not for the tests
 #   TRAP_STAMP=1   the tests with the trap entry of the fixtures
 #   WIRING_H   the pins of the GPIO loopback; UNWIRED=1 only checks the build
-CROSS_COMPILE ?= riscv64-elf-
+CROSS_COMPILE ?= riscv-none-elf-
 BUILD ?= build
 BOARD ?= milkv
 THREADX_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../../../../..)

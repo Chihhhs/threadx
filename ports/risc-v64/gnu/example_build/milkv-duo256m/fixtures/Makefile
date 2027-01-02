@@ -7,7 +7,7 @@
 #   make -C fixtures BUILD=<dir> [CFG=TX|TX100|TXnc] [BOARD=virt]
 #        [WIRING_H=<file> | UNWIRED=1] [TRACE=1 TM_ROOT=<Thread-Metric tree>]
 # TRACE=1, with CFG=TX, adds the trace points of task L to M2 to M5 and M7.
-CROSS_COMPILE ?= riscv64-elf-
+CROSS_COMPILE ?= riscv-none-elf-
 BUILD ?= build
 BOARD ?= milkv
 CFG   ?= TX
